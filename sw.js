@@ -1,9 +1,9 @@
 /* sw.js — lets the app open without internet, and shows reminder notifications.
    When you change the app's files, bump VERSION so phones pick up the new copy. */
-const VERSION = "teahouse-v1";
+const VERSION = "teahouse-v2";
 const FILES = [
   "./", "index.html", "config.js", "manifest.webmanifest", "css/styles.css",
-  "js/core.js", "js/icons.js", "js/art.js", "js/store.js", "js/push.js", "js/app.js", "js/screens.js", "js/settings.js",
+  "js/core.js", "js/icons.js", "js/art.js", "js/map.js", "js/store.js", "js/push.js", "js/app.js", "js/screens.js", "js/settings.js",
   "icons/icon-192.png", "icons/apple-touch-icon.png"
 ];
 

@@ -236,6 +236,8 @@
     for (const [k, v] of Object.entries(b.deleted)) if (!deleted[k] || v > deleted[k]) deleted[k] = v;
     const settings = (b.settings.updatedAt || "") > (a.settings.updatedAt || "") ? b.settings : a.settings;
     const extra = Object.assign({}, b, a);
+    const mapA = a.map, mapB = b.map;
+    if (mapA || mapB) extra.map = !mapA ? mapB : !mapB ? mapA : (mapB.updatedAt || "") > (mapA.updatedAt || "") ? mapB : mapA;
     return normalize(Object.assign(extra, {
       settings,
       categories: mergeList(a.categories, b.categories, "cat", deleted),

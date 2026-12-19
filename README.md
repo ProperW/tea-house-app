@@ -18,8 +18,9 @@ Almost everything is editable inside the app:
 | Add, rename, delete tasks; how often; priority; icon (or any emoji); notes; history | Tap a task |
 | Show several tasks on one card (like the 3 air purifiers) | Task → *Name, category, icon & more* → group name |
 | Add, rename, recolor, reshape, reorder, delete categories | Details → *Edit*, or Settings → Categories |
-| Where each category's label sits on the house | Home → *Move labels* (drag them) |
-| Use a photo of your own house instead of the drawing | Settings → House picture |
+| The 3D map: move, turn, remove or add the sauna, garden bed, trees, cats, AC unit and more | Home → *Edit map* |
+| Where each category's label sits | Home → *Edit map* (or *Move labels* on the cottage) |
+| 3D map, cottage drawing, or a photo of your own house | Settings → House picture |
 | Reminder day, time, how far ahead, low-priority on/off | Settings → Reminders |
 | When tasks turn amber ("due soon") | Settings → When "due soon" starts |
 | Anything at all, as text | Settings → Backup → *Edit the raw data* |
@@ -35,6 +36,7 @@ You can also edit `data/house.json` directly on GitHub; the app picks up the cha
 | `js/core.js` | The rules: when something is due, how two devices' changes combine, the reminder text. The reminder bot uses this same file. |
 | `js/icons.js` | The task pictures that get dirtier over time. Add one to `living` and `LABELS`. |
 | `js/art.js` | The cottage drawing and the year wheel. |
+| `js/map.js` | Draws the 3D map. The map's shapes (lot, house, garage, yard items) are data in your private repo, so your floor plan isn't in this public code. Add a new kind of yard item to `T` here. |
 | `js/app.js` | Home screen and every add/edit/delete action. |
 | `js/screens.js` | Details, task, category and log screens. |
 | `js/settings.js` | The Settings screen. |

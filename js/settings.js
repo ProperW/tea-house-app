@@ -26,19 +26,21 @@
     const hasPhoto = !!pic.sha;
     const fileLabel = (text, cls) => `<label class="${cls}" style="position:relative;cursor:pointer">${text}<input type="file" accept="image/*" class="sr" data-change="pic-file"></label>`;
     return `<section class="card panel"><h2 class="panel-h">House picture</h2>
-      <div class="seg square" style="--n:2" role="radiogroup" aria-label="House picture">
-        <button type="button" role="radio" aria-checked="${!photo}" data-act="pic-kind" data-v="cottage">Cottage drawing</button>
+      <div class="seg square" style="--n:${A.D().map ? 3 : 2}" role="radiogroup" aria-label="House picture">
+        ${A.D().map ? `<button type="button" role="radio" aria-checked="${pic.kind === "map"}" data-act="pic-kind" data-v="map">3D map</button>` : ""}
+        <button type="button" role="radio" aria-checked="${pic.kind !== "map" && !photo}" data-act="pic-kind" data-v="cottage">Cottage</button>
         ${hasPhoto ? `<button type="button" role="radio" aria-checked="${photo}" data-act="pic-kind" data-v="photo">My own photo</button>`
           : fileLabel("My own photo", "seg-label")}
       </div>
       ${photo ? `${Store.picture && Store.picture.sha === pic.sha ? `<img src="${Store.picture.dataUrl}" alt="Your house picture" style="width:100%;border-radius:12px;border:1px solid var(--line)">` : `<p class="panel-note">Loading your picture…</p>`}
           ${fileLabel(`${L("image", 18)}Choose a different photo`, "btn ghost")}`
+        : pic.kind === "map" && A.D().map ? `<p class="panel-note">Your lot, house and garage come from your blueprints. Things in the yard (sauna, garden bed, trees, cats and more) can be moved, turned, removed or added: on Home, tap <b>Edit map</b>.</p>`
         : `<div class="toggle-row"><span>Show the cats</span>${sw(pic.cats !== false, "pic-cats", "Show the cats")}</div>
            <div class="toggle-row"><span>Show the crows in the tree</span>${sw(pic.crows !== false, "pic-crows", "Show the crows")}</div>`}
       ${W.picBusy ? `<p class="panel-note">Saving your picture…</p>` : ""}
       ${W.picErr ? `<p class="field-help" style="color:var(--red-ink)">${esc(W.picErr)}</p>` : ""}
       <p class="field-help">A photo of your house or a floor plan works well. ${Store.sync ? "It's saved in your private repo." : "Connect GitHub to see it on your other devices."}</p>
-      <button type="button" class="btn ghost" data-act="pic-move">${L("move", 18)}Move the category labels</button>
+      <button type="button" class="btn ghost" data-act="pic-move">${L("move", 18)}${pic.kind === "map" && A.D().map ? "Edit the map" : "Move the category labels"}</button>
     </section>`;
   }
 

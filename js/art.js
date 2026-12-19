@@ -246,5 +246,5 @@
     </svg>`;
   }
 
-  window.HouseArt = { houseSVG, wheelSVG, shapeIcon, MONTH_ABBR, MONTH_NAME };
+  window.HouseArt = { houseSVG, wheelSVG, shapeIcon, crow, catBlack, catTabby, MONTH_ABBR, MONTH_NAME };
 })();

@@ -137,6 +137,11 @@
     stampIt(s); save();
     if (!quiet) render(true);
   }
+  function updateMap(fn, quiet) {
+    const m = D().map; if (!m) return;
+    fn(m); m.updatedAt = C.stamp(); save();
+    if (!quiet) render(true);
+  }
   /* Replace everything (restore a backup / raw edit). Items not in the new data are marked deleted so they don't sync back. */
   function replaceAll(input) {
     const nd = C.normalize(input), now = C.stamp(), cur = D();
@@ -146,6 +151,7 @@
     nd.tasks.forEach((t) => { t.updatedAt = now; delete deleted["task:" + t.id]; });
     nd.categories.forEach((c) => { c.updatedAt = now; delete deleted["cat:" + c.id]; });
     nd.settings.updatedAt = now;
+    if (nd.map) nd.map.updatedAt = now;
     nd.deleted = deleted;
     delete nd.starter;
     Store.doc = nd; save();
@@ -243,16 +249,62 @@
       ${rows || `<div class="all-clear">Nothing scheduled this month.</div>`}
     </section>`;
   }
-  function zonePill(c, z) {
+  function zonePill(c, z, pos) {
     z = z || { state: "ok", now: 0, soon: 0 };
     const cls = z.state === "todo" ? "todo" : z.state === "soon" ? "soon" : "ok";
     const badges = (z.now ? `<span class="badge red num">${z.now}</span>` : "") + (z.soon ? `<span class="badge amber num">${z.soon}</span>` : "") +
       (!z.now && !z.soon ? `<span class="badge green">${L("check", 11, 3.5)}</span>` : "");
     const label = `${c.name}: ${z.now ? z.now + " to do" : ""}${z.now && z.soon ? ", " : ""}${z.soon ? z.soon + " due soon" : ""}${!z.now && !z.soon ? "all good" : ""}`;
-    return `<button type="button" class="zone-pill ${cls}" style="left:${c.pin.x}%;top:${c.pin.y}%" data-act="zone" data-cat="${esc(c.id)}" aria-label="${esc(label)}"><span class="sh">${shape(c, 11)}</span>${esc(c.name)}${badges}</button>`;
+    const at = pos || [c.pin.x, c.pin.y];
+    return `<button type="button" class="zone-pill ${cls}" style="left:${at[0]}%;top:${at[1]}%" data-px="${at[0]}" data-py="${at[1]}" data-act="zone" data-cat="${esc(c.id)}" aria-label="${esc(label)}"><span class="sh">${shape(c, 11)}</span>${esc(c.name)}${badges}</button>`;
+  }
+  /* Where a category's label sits on the 3D map (feet on the lot). */
+  function mapPinOf(c, i) {
+    const map = D().map;
+    if (c.mapPin && Number.isFinite(c.mapPin.x)) return c.mapPin;
+    const item = (t) => (map.items || []).find((x) => x.type === t);
+    const house = (map.buildings || [])[0];
+    const mid = (pts) => [pts.reduce((a, p) => a + p[0], 0) / pts.length, pts.reduce((a, p) => a + p[1], 0) / pts.length];
+    const wh = item("waterHeater"), gb = item("gardenBed") || item("cedar");
+    const guess = { water: wh && { x: wh.x, y: wh.y - 7 }, air: house && { x: mid(house.outline)[0], y: mid(house.outline)[1] }, outside: gb && { x: gb.x - 5, y: gb.y + 13 } }[c.id];
+    if (guess) return guess;
+    const lot = mid(map.lot);
+    return { x: lot[0] + ((i % 3) - 1) * 14, y: lot[1] + Math.floor(i / 3) * 8 };
+  }
+  function mapPins(sum) {
+    const map = D().map;
+    return cats().filter((c) => c.showOnHouse).map((c, i) => {
+      const p = mapPinOf(c, i);
+      return { c, x: p.x, y: p.y, z: window.HouseMap.heightAt(map, p.x, p.y), state: (sum.zones[c.id] || {}).state || "ok" };
+    });
+  }
+  const MAP_ROTATES = new Set(["sauna", "gardenBed", "softener", "acUnit", "trashBins", "bench"]);
+  function mapFooter() {
+    const map = D().map, T = window.HouseMap.TYPES;
+    if (S.mapAdd) return `<div class="layout-bar" style="flex-direction:column;align-items:stretch"><span>Add to the map:</span>
+      <div class="chip-pick">${Object.entries(T).map(([k, t]) => `<button type="button" data-act="map-add-type" data-v="${k}">${esc(t.label)}</button>`).join("")}</div>
+      <button type="button" class="btn small" data-act="map-add-cancel">Cancel</button></div>`;
+    const it = S.mapSel && (map.items || []).find((x) => x.id === S.mapSel);
+    if (it) return `<div class="layout-bar"><span>${esc(it.name || (T[it.type] || {}).label || "Item")}</span><span class="btn-row" style="flex-wrap:nowrap">
+      ${MAP_ROTATES.has(it.type) ? `<button type="button" class="btn small" data-act="map-rotate">Turn</button>` : ""}
+      <button type="button" class="btn small" style="color:var(--red-ink)" data-act="map-remove">Remove</button>
+      <button type="button" class="btn small" data-act="map-deselect">OK</button></span></div>`;
+    return `<div class="layout-bar"><span>Drag labels and things in the yard. Tap one for more.</span><span class="btn-row" style="flex-wrap:nowrap"><button type="button" class="btn small" data-act="map-add">${L("plus", 16, 2.4)}Add</button><button type="button" class="btn small" data-act="layout-done">Done</button></span></div>`;
+  }
+  function mapVisual(sum) {
+    const pins = mapPins(sum);
+    const R = window.HouseMap.render(D().map, { pins, editing: S.layoutEdit, selected: S.mapSel });
+    S._map = R;
+    const pills = pins.map((p) => zonePill(p.c, sum.zones[p.c.id], R.toPct(p.x, p.y, p.z).map((v) => Math.round(v * 10) / 10))).join("");
+    const stage = `<div class="visual-stage map ${S.layoutEdit ? "editing" : ""}" id="stage" style="aspect-ratio:${(R.vb.w / R.vb.h).toFixed(3)}">${R.svg}${pills}</div>`;
+    const foot = S.layoutEdit ? mapFooter()
+      : `<div class="legend"><span class="k"><span class="dot" style="background:var(--red)"></span>To do</span><span class="k"><span class="dot" style="background:var(--amber)"></span>Soon</span><span class="k"><span class="dot" style="background:var(--green)"></span>All good</span><span class="hint"><button type="button" class="sync-chip" data-act="layout-edit">${L("edit", 14)}Edit map</button></span></div>`;
+    return stage + foot;
   }
   function houseVisual(sum) {
     const s = settings(), pic = s.picture || {};
+    if (pic.kind === "map" && D().map && window.HouseMap) return mapVisual(sum);
+    S._map = null;
     const pins = cats().filter((c) => c.showOnHouse);
     const usePhoto = pic.kind === "photo" && Store.picture && Store.picture.sha === pic.sha;
     const aspect = usePhoto && pic.aspect ? pic.aspect : 350 / 300;
@@ -337,10 +389,10 @@
     const stage = document.getElementById("stage"); if (!stage) return;
     const W = stage.clientWidth, Hh = stage.clientHeight; if (!W) return;
     stage.querySelectorAll(".zone-pill:not(.dragging)").forEach((el) => {
-      const c = D().categories.find((x) => x.id === el.dataset.cat); if (!c) return;
+      const px = Number(el.dataset.px), py = Number(el.dataset.py); if (!Number.isFinite(px)) return;
       const w = el.offsetWidth, h = el.offsetHeight, pad = 4;
-      const cx = Math.min(W - w / 2 - pad, Math.max(w / 2 + pad, (c.pin.x / 100) * W));
-      const cy = Math.min(Hh - h / 2 - pad, Math.max(h / 2 + pad, (c.pin.y / 100) * Hh));
+      const cx = Math.min(W - w / 2 - pad, Math.max(w / 2 + pad, (px / 100) * W));
+      const cy = Math.min(Hh - h / 2 - pad, Math.max(h / 2 + pad, (py / 100) * Hh));
       el.style.left = (cx / W) * 100 + "%"; el.style.top = (cy / Hh) * 100 + "%";
     });
   }
@@ -351,7 +403,7 @@
   function go(screen, extra, push) {
     if (push) S.stack.push({ screen: S.screen, taskId: S.taskId, catId: S.catId, y: window.scrollY });
     else S.stack = [];
-    if (screen !== "home") S.layoutEdit = false;
+    if (screen !== "home") { S.layoutEdit = false; S.mapSel = null; S.mapAdd = false; }
     Object.assign(S, { screen }, extra || {});
     if (App.beforeGo) App.beforeGo(screen);
     render();
@@ -379,8 +431,27 @@
     open: (el) => go("task", { taskId: el.dataset.id }, true),
     done: (el) => markDone(el.dataset.id),
     zone: (el) => { if (S.layoutEdit) return; go("details", { focusCat: el.dataset.cat }); },
-    "layout-edit": () => { S.layoutEdit = true; S.visual = "house"; render(true); },
-    "layout-done": () => { S.layoutEdit = false; render(true); showToast("Labels saved"); },
+    "layout-edit": () => { S.layoutEdit = true; S.visual = "house"; S.mapSel = null; S.mapAdd = false; render(true); },
+    "layout-done": () => { S.layoutEdit = false; S.mapSel = null; S.mapAdd = false; render(true); showToast(S._map ? "Map saved" : "Labels saved"); },
+    "map-add": () => { S.mapAdd = true; S.mapSel = null; render(true); },
+    "map-add-cancel": () => { S.mapAdd = false; render(true); },
+    "map-add-type": (el) => {
+      const type = el.dataset.v, R = S._map; if (!R) return;
+      const t = window.HouseMap.TYPES[type] || {};
+      const [x, y] = window.HouseMap.freeSpot(D().map, R.fromPct(50, 62, 0), t.w, t.d);
+      const it = { id: C.uid("item"), type, x, y, rot: 0 };
+      updateMap((m) => { m.items = (m.items || []).concat(it); }, true);
+      S.mapAdd = false; S.mapSel = it.id; render(true);
+      showToast(`Added. Drag it where it goes.`);
+    },
+    "map-rotate": () => updateMap((m) => { const it = m.items.find((x) => x.id === S.mapSel); if (it) it.rot = ((it.rot || 0) + 90) % 360; }),
+    "map-remove": () => {
+      const it = D().map.items.find((x) => x.id === S.mapSel); if (!it) return;
+      updateMap((m) => { m.items = m.items.filter((x) => x.id !== it.id); }, true);
+      S.mapSel = null; render(true);
+      showToast(`Removed ${(window.HouseMap.TYPES[it.type] || {}).label || "it"}`, () => { updateMap((m) => { m.items = m.items.concat(it); }); });
+    },
+    "map-deselect": () => { S.mapSel = null; render(true); },
     "goto-sync": () => { go("settings"); const el = document.getElementById("sync"); if (el) el.scrollIntoView({ block: "start" }); },
     "undo-toast": () => { if (!S.toast || !S.toast.undo) return; const u = S.toast.undo; S.toast = null; renderToast(); u(); },
     "alt-toast": () => { if (!S.toast || !S.toast.alt) return; const f = S.toast.alt.fn; S.toast = null; renderToast(); f(); }
@@ -401,7 +472,24 @@
 
   // Swipe between house and year; drag labels when moving them.
   let sx = null, sy = null, drag = null;
+  const stagePct = (e) => { const r = document.getElementById("stage").getBoundingClientRect(); return [((e.clientX - r.left) / r.width) * 100, ((e.clientY - r.top) / r.height) * 100]; };
+  let itemDrag = null;
+  function redrawMap() {
+    const stage = document.getElementById("stage"); if (!stage || !S._map) return;
+    const R = window.HouseMap.render(D().map, { pins: mapPins(summary()), editing: true, selected: S.mapSel });
+    S._map = R;
+    const old = stage.querySelector("svg.map-svg"); if (old) old.outerHTML = R.svg;
+  }
   document.addEventListener("pointerdown", (e) => {
+    const itemEl = S.layoutEdit && S._map && !e.target.closest(".zone-pill") && e.target.closest("[data-item]");
+    if (itemEl) {
+      const it = D().map.items.find((x) => x.id === itemEl.dataset.item); if (!it) return;
+      const [px, py] = stagePct(e), g = S._map.fromPct(px, py, 0);
+      itemDrag = { it, dx: it.x - g[0], dy: it.y - g[1], moved: false, raf: 0 };
+      if (S.mapSel !== it.id) { S.mapSel = it.id; const foot = document.querySelector(".layout-bar"); if (foot) foot.outerHTML = mapFooter(); }
+      e.preventDefault();
+      return;
+    }
     const pill = S.layoutEdit && e.target.closest(".zone-pill");
     if (pill) {
       const stage = document.getElementById("stage");
@@ -413,6 +501,14 @@
     if (!S.layoutEdit && e.target.closest("#visual")) { sx = e.clientX; sy = e.clientY; } else sx = null;
   });
   document.addEventListener("pointermove", (e) => {
+    if (itemDrag) {
+      const [px, py] = stagePct(e), g = S._map.fromPct(px, py, 0);
+      const x = Math.round((g[0] + itemDrag.dx) * 10) / 10, y = Math.round((g[1] + itemDrag.dy) * 10) / 10;
+      if (Math.abs(x - itemDrag.it.x) + Math.abs(y - itemDrag.it.y) < 0.05) return;
+      itemDrag.it.x = x; itemDrag.it.y = y; itemDrag.moved = true;
+      if (!itemDrag.raf) itemDrag.raf = requestAnimationFrame(() => { if (itemDrag) itemDrag.raf = 0; redrawMap(); });
+      return;
+    }
     if (!drag) return;
     const x = Math.min(97, Math.max(3, ((e.clientX - drag.rect.left) / drag.rect.width) * 100));
     const y = Math.min(97, Math.max(3, ((e.clientY - drag.rect.top) / drag.rect.height) * 100));
@@ -423,9 +519,21 @@
     if (!drag) return;
     const d = drag; drag = null;
     d.pill.classList.remove("dragging");
-    if (d.moved) updateCategory(d.id, { pin: { x: d.x, y: d.y } }); else fitPills();
+    if (d.moved && S._map) {
+      // On the map, a label is stored as a spot on the lot (feet); lift it onto roofs.
+      let g = S._map.fromPct(d.x, d.y, 0);
+      for (let k = 0; k < 2; k++) g = S._map.fromPct(d.x, d.y, window.HouseMap.heightAt(D().map, g[0], g[1]));
+      updateCategory(d.id, { mapPin: { x: Math.round(g[0] * 10) / 10, y: Math.round(g[1] * 10) / 10 } });
+    } else if (d.moved) updateCategory(d.id, { pin: { x: d.x, y: d.y } }); else fitPills();
+  };
+  const endItemDrag = () => {
+    if (!itemDrag) return;
+    const d = itemDrag; itemDrag = null;
+    if (d.raf) cancelAnimationFrame(d.raf);
+    if (d.moved) updateMap(() => {}); else render(true);
   };
   document.addEventListener("pointerup", (e) => {
+    if (itemDrag) { endItemDrag(); return; }
     if (drag) { endDrag(); return; }
     if (sx == null) return;
     const dx = e.clientX - sx, dy = e.clientY - sy; sx = null;
@@ -433,7 +541,7 @@
     const v = dx < 0 ? "year" : "house";
     if (v !== S.visual) { S.visual = v; S.month = null; render(true); }
   });
-  document.addEventListener("pointercancel", endDrag);
+  document.addEventListener("pointercancel", () => { endDrag(); endItemDrag(); });
 
   /* Typing into fields: data-bind="task:name", "cat:name" or "set:houseName". Saves quietly. */
   let bindTimer = null;
@@ -482,7 +590,7 @@
     S, C, Store, screens, handlers, changeHandlers, submitHandlers,
     D, today, settings, cats, catOf, byId, statusOf, statusText, tint, tone, esc, L, shape, summary,
     markDone, undoDone, updateTask, addTask, deleteTask, restoreTask, duplicateTask,
-    addCategory, updateCategory, deleteCategory, moveCategory, updateSettings, replaceAll, save, stampIt,
+    addCategory, updateCategory, deleteCategory, moveCategory, updateSettings, updateMap, replaceAll, save, stampIt,
     showToast, renderToast, rowHTML, tabbar, syncChip, render, safeRender, go, back
   };
   window.App = App;
