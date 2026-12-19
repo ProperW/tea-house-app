@@ -5,12 +5,52 @@
   const A = window.App, C = A.C, Store = window.Store, Push = window.Push;
   const { S, esc, L } = A;
   const CFG = Store.CFG;
-  const W = { syncError: "", connecting: false, pushBusy: false, pushMsg: "", pushErr: "", restore: null, restoreErr: "", rawErr: "", picErr: "", picBusy: false };
+  const Health = window.Health;
+  const W = { rekey: false, rekeyErr: "", rekeyBusy: false, versions: null, versionsErr: "", versionsPage: 1, versionsMore: false, preview: null, previewErr: "", healthBusy: false, syncError: "", connecting: false, pushBusy: false, pushMsg: "", pushErr: "", restore: null, restoreErr: "", rawErr: "", picErr: "", picBusy: false };
 
   const sw = (on, act, label) => `<button type="button" class="switch" role="switch" aria-checked="${!!on}" aria-label="${esc(label)}" data-act="${act}"><span></span></button>`;
   const deviceTz = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch (e) { return ""; } };
   const when = (ts) => { if (!ts) return ""; const d = new Date(ts); return `${C.WEEKDAY[d.getDay()].slice(0, 3)}, ${C.fmt(d)} at ${d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`; };
   const repoName = () => (Store.sync ? Store.sync.repo : CFG.dataRepo) || "";
+  /* GitHub's "new key" page, filled in for you: name, never expires, the two permissions. */
+  const keyUrl = () => "https://github.com/settings/personal-access-tokens/new?" + [
+    ["name", `${CFG.appName} app ${C.iso(A.today())}`],
+    ["description", `Lets the ${CFG.appName} app on your devices sync your house data and start the reminder robot.`],
+    ["expires_in", "none"], ["contents", "write"], ["actions", "write"]
+  ].map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join("&");
+  const keySteps = (short) => `<ol class="steps">
+        <li>Open <a href="${esc(keyUrl())}" target="_blank" rel="noopener">GitHub: make a new key</a> (it opens already filled in: never expires, the right permissions).</li>
+        <li>Under <b>Repository access</b>, choose <b>Only select repositories</b> → <b>${esc(short)}</b>.</li>
+        <li>Check that <b>Permissions</b> shows <b>Contents</b> and <b>Actions</b> as <b>Read and write</b>. If the expiration isn't "No expiration", pick it.</li>
+        <li>Tap <b>Generate token</b>, copy it, and paste it below.</li>
+      </ol>`;
+
+  /* ---------- health ---------- */
+  function issueActions(i) {
+    return i.actions.map((a) => a.href
+      ? `<a class="mini-btn" href="${esc(a.href)}" target="_blank" rel="noopener" style="text-decoration:none">${esc(a.label)}</a>`
+      : `<button type="button" class="mini-btn" data-act="${esc(a.act)}">${esc(a.label)}</button>`).join("");
+  }
+  /* Home: only when something needs you. */
+  A.healthBanner = () => {
+    if (!Store.sync || !Health) return "";
+    const notes = Health.notes.filter((n) => Date.now() - n.at < 120000).map((n) => `<div class="banner ok"><div><b>Fixed by itself</b>${esc(n.text)}</div></div>`).join("");
+    const list = Health.issues().filter((i) => i.level === "bad" || !Health.dismissed(i.id)).slice(0, 2);
+    return notes + list.map((i) => `<div class="banner ${i.level === "bad" ? "bad" : "warn"}"><div><b>${esc(i.title)}</b>${esc(i.text)}</div>
+      <div class="banner-acts">${issueActions(i)}${i.level === "warn" ? `<button type="button" class="mini-btn" data-act="health-dismiss" data-id="${esc(i.id)}">Not now</button>` : ""}</div></div>`).join("");
+  };
+  function healthSection() {
+    if (!Store.sync || !Health) return "";
+    const rows = Health.summary(), issues = Health.issues();
+    const allOk = !issues.length;
+    return `<section class="card panel" id="health"><h2 class="panel-h">Everything OK?</h2>
+      <div class="status-line ${allOk ? "ok" : issues.some((i) => i.level === "bad") ? "bad" : "warn"}"><span class="dot"></span>${allOk ? "Yes, everything is working" : C.plural(issues.length, "thing") + " need" + (issues.length === 1 ? "s" : "") + " a look"}</div>
+      <ul class="health-list">${rows.map((r) => `<li class="${r.level}"><span class="hdot"></span><span><b>${esc(r.label)}</b>${esc(r.text)}</span></li>`).join("")}</ul>
+      ${issues.map((i) => `<div class="banner ${i.level === "bad" ? "bad" : "warn"}"><div><b>${esc(i.title)}</b>${esc(i.text)}</div>${i.actions.length ? `<div class="banner-acts">${issueActions(i)}</div>` : ""}</div>`).join("")}
+      <div class="btn-row"><button type="button" class="btn small" data-act="health-check" ${W.healthBusy || Health.busy ? "disabled" : ""}>${W.healthBusy || Health.busy ? "Checking…" : "Check again"}</button><button type="button" class="btn small" data-act="help-open">Help &amp; fixes</button></div>
+      <p class="panel-note">The app checks this by itself whenever you open it, and fixes what it safely can.</p>
+    </section>`;
+  }
 
   /* ---------- sections ---------- */
   function houseSection() {
@@ -145,7 +185,16 @@
         ${st.state === "error" && st.text ? `<p class="field-help" style="color:var(--red-ink)">${esc(st.text)}</p>` : ""}
         <p class="panel-note">Saving to <b>${esc(CFG.dataPath)}</b> in <b>${esc(Store.sync.repo)}</b>.${Store.sync.lastSync ? ` Last synced ${esc(when(Store.sync.lastSync))}.` : ""}</p>
         <div class="btn-row"><button type="button" class="btn small" data-act="sync-now">${L("cloud", 18)}Sync now</button><a class="btn small" href="${esc(url)}" target="_blank" rel="noopener" style="text-decoration:none;color:inherit">Open on GitHub</a></div>
-        ${st.state === "error" ? `<button type="button" class="btn link" data-act="sync-rekey">Paste a new GitHub key</button>` : ""}
+        ${W.rekey || Store.sync.keyRejected ? `<div class="rekey"><h3 class="panel-h" style="margin-top:6px">${Store.sync.keyRejected ? "Make a new GitHub key" : "Paste a new GitHub key"}</h3>
+          ${keySteps(Store.sync.repo.split("/")[1])}
+          <form class="field" data-form="rekey" autocomplete="off">
+            <label class="field-label" for="s-newtoken">New GitHub key</label>
+            <input id="s-newtoken" name="token" type="password" class="text" placeholder="github_pat_…" autocapitalize="off" autocorrect="off" spellcheck="false">
+            ${W.rekeyErr ? `<p class="field-help" style="color:var(--red-ink)">${esc(W.rekeyErr)}</p>` : ""}
+            <div class="btn-row"><button type="submit" class="btn primary" style="margin:0" ${W.rekeyBusy ? "disabled" : ""}>${W.rekeyBusy ? "Checking…" : "Save the new key"}</button>${Store.sync.keyRejected ? "" : `<button type="button" class="btn" data-act="rekey-cancel">Cancel</button>`}</div>
+            <p class="field-help">Do this on each device you use (iPhone keeps each app's key separately). Your data and any changes waiting to sync stay put. Afterwards you can delete the old key on <a href="https://github.com/settings/personal-access-tokens" target="_blank" rel="noopener">GitHub's key list</a>.</p>
+          </form></div>`
+        : `<button type="button" class="btn link" data-act="sync-rekey">Paste a new GitHub key</button>`}
         <button type="button" class="btn link danger-link" data-act="sync-disconnect">Disconnect this device</button>
       </section>`;
     }
@@ -154,13 +203,7 @@
     return `<section class="card panel" id="sync"><h2 class="panel-h">Sync with GitHub</h2>
       <p class="panel-note">Your tasks live in a file in your private GitHub repo, so all your devices match and the reminder bot can read them. Each device needs a GitHub key once.</p>
       ${Push.isIOS() && !Push.isStandalone() ? `<div class="banner warn"><div><b>On iPhone, add the app to your Home Screen first.</b>Tap Share → Add to Home Screen, open it from there, and connect inside it. Safari and the Home Screen app don't share storage.</div></div>` : ""}
-      <ol class="steps">
-        <li>Open <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">GitHub: new fine-grained key</a>.</li>
-        <li>Name it <b>${esc(CFG.appName)} app</b>. Set <b>Expiration</b> to the longest option.</li>
-        <li><b>Repository access</b>: Only select repositories → <b>${esc(short)}</b>.</li>
-        <li><b>Permissions</b>: add <b>Contents</b> and <b>Actions</b>, both <b>Read and write</b>.</li>
-        <li>Tap <b>Generate token</b>, copy it, paste it below.</li>
-      </ol>
+      ${keySteps(short)}
       <form class="field" data-form="connect" autocomplete="off">
         <label class="field-label" for="s-repo">Private repo</label>
         <input id="s-repo" name="repo" class="text" value="${esc(repo)}" placeholder="owner/repo" autocapitalize="off" autocorrect="off" spellcheck="false">
@@ -180,8 +223,9 @@
       : `<div class="btn-row"><button type="button" class="btn small" data-act="backup-download">${L("download", 18)}Download a backup</button>
         <label class="btn small" style="position:relative">${L("upload", 18)}Restore a backup<input type="file" accept="application/json,.json" class="sr" data-change="backup-restore"></label></div>`}
       ${W.restoreErr ? `<p class="field-help" style="color:var(--red-ink)">${esc(W.restoreErr)}</p>` : ""}
+      ${Store.sync ? `<button type="button" class="btn ghost" data-act="versions-open">${L("clock", 18)}Earlier versions (undo anything)</button>` : ""}
       <button type="button" class="btn link" style="align-self:flex-start;padding:0" data-act="raw-open">Edit the raw data (advanced)</button>
-      <p class="panel-note">${Store.sync ? "GitHub also keeps every past version of your data file, so nothing is ever truly lost." : "Download a backup now and then, or connect GitHub so every change is kept."}</p>
+      <p class="panel-note">${Store.sync ? "GitHub keeps every past version of your data file, so nothing is ever truly lost: open Earlier versions to bring any of them back." : "Download a backup now and then, or connect GitHub so every change is kept."}</p>
     </section>`;
   }
 
@@ -195,7 +239,52 @@
   function renderSettings() {
     return `<main class="screen">
       <header class="head-row"><div><h1 class="headline">Settings</h1><p class="subline">Change anything about your house, categories, reminders and syncing.</p></div>${A.syncChip()}</header>
-      ${houseSection()}${pictureSection()}${categoriesSection()}${rulesSection()}${remindersSection()}${syncSection()}${backupSection()}${aboutSection()}
+      ${healthSection()}${houseSection()}${pictureSection()}${categoriesSection()}${rulesSection()}${remindersSection()}${syncSection()}${backupSection()}${helpSection()}${aboutSection()}
+    </main>`;
+  }
+
+  /* ---------- help ---------- */
+  function helpSection() {
+    const repo = repoName(), gh = repo ? `https://github.com/${repo}` : "https://github.com";
+    const q = (title, body) => `<details class="help-q"><summary>${title}</summary><div>${body}</div></details>`;
+    return `<section class="card panel" id="help"><h2 class="panel-h">Help &amp; fixes</h2>
+      ${q("No reminder came", `<ol class="steps"><li>Look at <b>Everything OK?</b> at the top of Settings; it names most problems and has a fix button.</li><li>Check that <b>Reminders</b> is on and the day and time are what you expect.</li><li>Tap <b>Send a test</b>. If it arrives, everything works; nothing may have been due.</li><li>If the test doesn't arrive, tap <b>Turn off on this device</b>, then turn it back on, and test again.</li><li>Still nothing? Open <a href="${esc(gh)}/actions" target="_blank" rel="noopener">the robot on GitHub</a>. A red ✗ means a run failed; tap it to read why.</li></ol>`)}
+      ${q("It says “Sync problem” or my GitHub key stopped working", `<p>Your changes are always saved on this device first, so nothing is lost. Go to <b>Sync with GitHub</b> → <b>Paste a new GitHub key</b> and follow the steps. Pick <b>No expiration</b> so this doesn't happen again.</p>`)}
+      ${q("I deleted or changed something by mistake", `<p>Right after: tap <b>Undo</b> in the message at the bottom. Later: <b>Backup</b> → <b>Earlier versions</b>, pick a time before the mistake, and restore it. Every version ever saved is kept.</p>`)}
+      ${q("I got a new phone", `<ol class="steps"><li>Open <a href="${esc(location.origin + location.pathname)}" target="_blank" rel="noopener">${esc(location.host + location.pathname)}</a> in Safari.</li><li>Share → <b>Add to Home Screen</b>, then open it from the Home Screen.</li><li>Settings → <b>Sync with GitHub</b>: paste a key (make a new one with the steps there).</li><li>Settings → Reminders → <b>Turn on notifications here</b>.</li><li>On the old phone's entry under <i>Devices getting reminders</i>, tap ✕.</li></ol>`)}
+      ${q("The app looks broken or won't load", `<ol class="steps"><li>Close it fully and open it again; it updates itself when it opens.</li><li>Still broken? Tap <b>Reload the app</b> under About.</li><li>Your data is safe either way: it's in your private repo on GitHub (<a href="${esc(gh)}/blob/main/${esc(CFG.dataPath)}" target="_blank" rel="noopener">see the file</a>).</li><li>Last resort: delete the Home Screen app and add it again from Safari, then reconnect.</li></ol>`)}
+      ${q("How does it work? Will it keep working?", `<p>Three parts, all free and all yours: the app (a web page on GitHub Pages), your data (one file in your private repo, with every past version kept), and a small robot (a GitHub Action) that wakes up every hour and sends a notification at the time you picked. Nothing depends on AI or on anything that needs updating. It checks on itself every time you open it, and GitHub emails you if the robot ever fails. The full guide for you or anyone helping you is in the repo: <a href="${esc(gh)}/blob/main/README.md" target="_blank" rel="noopener">README</a>.</p>`)}
+    </section>`;
+  }
+
+  /* ---------- earlier versions ---------- */
+  function diffText(then, now) {
+    const ids = (d) => new Set(d.tasks.map((t) => t.id));
+    const a = ids(then), b = ids(now);
+    const gone = now.tasks.filter((t) => !a.has(t.id)).map((t) => t.name);
+    const back = then.tasks.filter((t) => !b.has(t.id)).map((t) => t.name);
+    const changed = then.tasks.filter((t) => b.has(t.id)).filter((t) => { const n = now.tasks.find((x) => x.id === t.id); return JSON.stringify([t.name, t.cadence, t.history, t.notes, t.priority, t.guide]) !== JSON.stringify([n.name, n.cadence, n.history, n.notes, n.priority, n.guide]); }).map((t) => t.name);
+    const parts = [];
+    if (back.length) parts.push(`brings back ${back.join(", ")}`);
+    if (gone.length) parts.push(`removes ${gone.join(", ")} (added since)`);
+    if (changed.length) parts.push(`changes ${C.plural(changed.length, "task")} back: ${changed.slice(0, 6).join(", ")}${changed.length > 6 ? "…" : ""}`);
+    return parts.length ? "Restoring it " + parts.join("; ") + "." : "Its tasks match what you have now (settings or the map may differ).";
+  }
+  function renderVersions() {
+    const v = W.versions;
+    const timeOf = (iso) => { const d = new Date(iso); return `${C.WEEKDAY[d.getDay()].slice(0, 3)}, ${C.fmt(d, true)} · ${d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`; };
+    const pv = W.preview;
+    return `<main class="screen">
+      <button type="button" class="back" data-act="back">${L("back", 20, 2.2)}Settings</button>
+      <header><h1 class="headline">Earlier versions</h1><p class="subline">Every time your data changed, GitHub kept a copy. Tap one to see it, then restore it if you want.</p></header>
+      ${W.versionsErr ? `<p class="field-help" style="color:var(--red-ink)">${esc(W.versionsErr)}</p>` : ""}
+      ${!v ? `<p class="panel-note">Loading…</p>` : `<section class="card list">${v.map((c) => `<div class="version${pv && pv.sha === c.sha ? " open" : ""}">
+        <button type="button" class="version-row" data-act="version-pick" data-sha="${esc(c.sha)}"><span><b>${esc(timeOf(c.date))}</b><span class="sub">${esc(c.message.split("\n")[0])}</span></span>${L("down", 16)}</button>
+        ${pv && pv.sha === c.sha ? `<div class="version-body">${pv.doc ? `<p>${C.plural(pv.doc.tasks.length, "task")} in ${pv.doc.categories.length} ${pv.doc.categories.length === 1 ? "category" : "categories"}. ${esc(diffText(pv.doc, A.D()))}</p>
+          <div class="btn-row"><button type="button" class="btn small danger" data-act="version-restore">Restore this version</button><a class="btn small" href="${esc(c.url)}" target="_blank" rel="noopener" style="text-decoration:none;color:inherit">View on GitHub</a></div>
+          <p class="field-help">This replaces your data on every device. The version you have now stays in this list, so you can always come back to it.</p>` : W.previewErr ? `<p class="field-help" style="color:var(--red-ink)">${esc(W.previewErr)}</p>` : `<p class="panel-note">Loading…</p>`}</div>` : ""}
+      </div>`).join("")}</section>
+      ${W.versionsMore ? `<button type="button" class="btn ghost" data-act="versions-more">Show older</button>` : ""}`}
     </main>`;
   }
 
@@ -216,7 +305,7 @@
   const prevBefore = A.beforeGo;
   A.beforeGo = (screen) => {
     if (prevBefore) prevBefore(screen);
-    if (screen === "settings" && !S.stack.length) { W.pushMsg = ""; W.pushErr = ""; Push.refresh().then(() => { if (S.screen === "settings") A.safeRender(); }); }
+    if (screen === "settings" && !S.stack.length) { W.pushMsg = ""; W.pushErr = ""; Push.refresh().then(() => { if (S.screen === "settings") { replaceSection("reminders", remindersSection()); A.refreshHealth(); } }); }
     if (screen !== "raw") { W.rawText = null; W.rawErr = ""; }
   };
   A.onStatus = () => { if (S.screen === "settings") { const el = document.getElementById("sync"); if (el && !el.contains(document.activeElement)) el.outerHTML = syncSection(); } };
@@ -259,12 +348,76 @@
       const res = await Store.connect(repo, token);
       W.connecting = false;
       A.showToast(res.created ? "Connected. Your list is now saved in GitHub." : "Connected. Your data is loaded.");
-      Push.refresh().then(() => { if (S.screen === "settings") A.safeRender(); });
+      Health.refresh(true).then(() => { if (S.screen === "settings") replaceSection("reminders", remindersSection()); });
     } catch (e) { W.connecting = false; W.syncError = e.message || String(e); }
     rerender();
   };
   H["sync-now"] = () => Store.syncNow();
-  H["sync-rekey"] = () => { Store.disconnect(); rerender(); const el = document.getElementById("s-token"); if (el) el.focus(); };
+  H["sync-overwrite"] = () => { Store.overwriteDamaged = true; Store.syncNow().then(() => { if (Store.status.state === "ok") A.showToast("GitHub now has this device's copy. The damaged one is still in Earlier versions."); }); };
+  H["sync-rekey"] = () => { W.rekey = true; W.rekeyErr = ""; rerender(); const el = document.getElementById("s-newtoken"); if (el) el.focus(); };
+  H["rekey-cancel"] = () => { W.rekey = false; W.rekeyErr = ""; rerender(); };
+  A.submitHandlers.rekey = async (f) => {
+    const token = f.querySelector("[name=token]").value;
+    W.rekeyBusy = true; W.rekeyErr = ""; rerender();
+    try { await Store.setToken(token); W.rekey = false; A.showToast("New key saved. Syncing works again."); Health.refresh(true); }
+    catch (e) { W.rekeyErr = e.message || String(e); }
+    W.rekeyBusy = false; rerender();
+  };
+  /* health */
+  const toSection = (id) => { A.go("settings"); setTimeout(() => { const el = document.getElementById(id); if (el) el.scrollIntoView({ block: "start", behavior: "smooth" }); }, 30); };
+  H["health-rekey"] = () => { W.rekey = true; toSection("sync"); };
+  H["health-check"] = async () => { W.healthBusy = true; rerender(); try { await Health.refresh(true); } finally { W.healthBusy = false; if (S.screen === "settings") rerender(); } };
+  H["health-dismiss"] = (el) => Health.dismiss(el.dataset.id);
+  H["health-robot-on"] = async () => {
+    try { await Store.enableRobot(); A.showToast("The reminder robot is back on."); await Health.refresh(true); }
+    catch (e) { A.showToast(e.message || String(e)); }
+  };
+  H["help-open"] = () => toSection("help");
+  function replaceSection(id, html) {
+    const sec = document.getElementById(id);
+    if (!sec || sec.contains(document.activeElement)) return;
+    const tmp = document.createElement("div"); tmp.innerHTML = html;
+    if (tmp.firstElementChild) sec.replaceWith(tmp.firstElementChild);
+  }
+  /* Background checks update only their own banner/panel, never the whole screen
+     (so they can't interrupt a tap, a drag or a file you're picking). */
+  A.refreshHealth = () => {
+    const box = document.getElementById("health-banners");
+    if (box) { const html = A.healthBanner(); if (box.innerHTML !== html) box.innerHTML = html; }
+    const sec = document.getElementById("health");
+    if (sec && !sec.contains(document.activeElement)) { const tmp = document.createElement("div"); tmp.innerHTML = healthSection(); const fresh = tmp.firstElementChild; if (fresh) sec.replaceWith(fresh); else sec.remove(); }
+  };
+  Health.onChange(() => A.refreshHealth());
+  /* earlier versions */
+  async function loadVersions(page) {
+    W.versionsErr = "";
+    try {
+      const list = await Store.history(page);
+      W.versions = (page > 1 ? W.versions || [] : []).concat(list);
+      W.versionsPage = page; W.versionsMore = list.length === 40;
+    } catch (e) { W.versionsErr = e.message || String(e); W.versions = W.versions || []; }
+    if (S.screen === "versions") rerender();
+  }
+  H["versions-open"] = () => { W.versions = null; W.preview = null; A.go("versions", {}, true); loadVersions(1); };
+  H["versions-more"] = () => loadVersions(W.versionsPage + 1);
+  H["version-pick"] = async (el) => {
+    const sha = el.dataset.sha;
+    if (W.preview && W.preview.sha === sha) { W.preview = null; rerender(); return; }
+    W.preview = { sha, doc: null }; W.previewErr = ""; rerender();
+    try { const doc = await Store.versionAt(sha); if (W.preview && W.preview.sha === sha) W.preview.doc = doc; }
+    catch (e) { W.previewErr = e.message || String(e); }
+    if (S.screen === "versions") rerender();
+  };
+  H["version-restore"] = () => {
+    const pv = W.preview; if (!pv || !pv.doc) return;
+    const c = (W.versions || []).find((x) => x.sha === pv.sha);
+    A.replaceAll(pv.doc);
+    Store.overwriteDamaged = true; // restoring also repairs a damaged file on GitHub
+    W.preview = null;
+    A.back();
+    A.showToast(`Restored the version from ${c ? C.fmt(new Date(c.date), true) : "then"}.`);
+    Store.syncNow();
+  };
   H["sync-disconnect"] = () => { Store.disconnect(); Push.state.devices = []; rerender(); A.showToast("Disconnected. Your data stays on this device."); };
 
   H["backup-download"] = () => {
@@ -327,4 +480,5 @@
 
   A.screens.settings = renderSettings;
   A.screens.raw = renderRaw;
+  A.screens.versions = renderVersions;
 })();

@@ -237,7 +237,7 @@
     label: "Cedar tree", w: 10, d: 10, tall: 34,
     draw(ctx, it) {
       const k = (it.size || 1), p = ctx.at(it.x, it.y, 0);
-      const crows = it.crows !== false && window.HouseArt && window.HouseArt.crow;
+      const crows = it.crows !== false && root.HouseArt && root.HouseArt.crow;
       return shadow(ctx, it.x, it.y, 5 * k) + `<g transform="translate(${p[0]} ${p[1]}) scale(${r2(0.17 * k)})">
         <rect x="-4" y="-44" width="8" height="44" rx="2" fill="#7A5A3C" stroke="${INK}" stroke-width="1.4"/>
         <g stroke="#2E4D3B" stroke-width="1.4" stroke-linejoin="round" transform="translate(-36 -240)">
@@ -247,7 +247,7 @@
           <path d="M36 74 L54 116 Q45 110 36 116 Q27 110 18 116 Z" fill="#4E8062"/>
           <path d="M36 54 L47 90 Q41.5 84 36 90 Q30.5 84 25 90 Z" fill="#3F6B50"/>
           <path d="M30 66 l-3 10 M26 92 l-5 14 M22 122 l-6 16 M18 152 l-8 18 M14 180 l-8 16" stroke="#7FB08F" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
-          ${crows ? window.HouseArt.crow(37, 48, false) + window.HouseArt.crow(55, 134, true) : ""}
+          ${crows ? root.HouseArt.crow(37, 48, false) + root.HouseArt.crow(55, 134, true) : ""}
         </g></g>`;
     }
   };
@@ -334,7 +334,7 @@
   const catSprite = (fn) => ({
     label: fn === "catBlack" ? "Black cat" : "Tabby cat", w: 1.5, d: 1.5, tall: 4,
     draw(ctx, it) {
-      const p = ctx.at(it.x, it.y, 0), art = window.HouseArt;
+      const p = ctx.at(it.x, it.y, 0), art = root.HouseArt;
       if (!art || !art[fn]) return "";
       return `<g transform="translate(${p[0]} ${p[1]}) scale(0.1)">${art[fn](0, 0)}</g>`;
     }

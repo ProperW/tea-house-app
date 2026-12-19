@@ -1,0 +1,25 @@
+# Runs the app's self-test (tests/run.js) whenever the code changes. A red X on a change
+# means it broke something: undo that change, or fix it before relying on it.
+# Uses only GitHub's own machine and the Node.js that comes with it.
+name: Check the app
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Get the code
+        run: git clone --quiet --depth 1 --branch "${GITHUB_REF_NAME}" "https://github.com/${GITHUB_REPOSITORY}.git" app
+      - name: Run the self-test
+        working-directory: app
+        run: |
+          node --version
+          node tests/run.js

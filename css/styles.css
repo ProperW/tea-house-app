@@ -120,8 +120,9 @@ a { color: var(--link); }
 
 /* Toast */
 .toast { position: fixed; left: 50%; bottom: calc(84px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 20;
-  background: var(--fg); color: var(--bg); padding: 10px 14px; border-radius: 12px; font-size: 14px; font-weight: 600; display: flex; gap: 12px; align-items: center; box-shadow: 0 4px 16px rgba(0,0,0,.2); }
-.toast button { background: none; border: 0; color: inherit; font-weight: 800; text-decoration: underline; cursor: pointer; min-height: 32px; }
+  background: var(--fg); color: var(--bg); padding: 10px 14px; border-radius: 12px; font-size: 14px; font-weight: 600; display: flex; gap: 12px; align-items: center; box-shadow: 0 4px 16px rgba(0,0,0,.2);
+  width: max-content; max-width: min(520px, calc(100vw - 32px)); }
+.toast button { background: none; border: 0; color: inherit; font-weight: 800; text-decoration: underline; cursor: pointer; min-height: 32px; white-space: nowrap; flex-shrink: 0; }
 .sync-note { font-size: 12px; color: var(--muted); text-align: center; }
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
@@ -350,3 +351,35 @@ textarea, .text { width: 100%; padding: 12px; border: 1.5px solid var(--line); b
 .glink { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; color: var(--link); text-decoration: none; padding: 6px 0; }
 .btn.yt { color: #B3261E; text-decoration: none; }
 a.btn { text-decoration: none; color: inherit; }
+
+/* ---------- health, key renewal, earlier versions, help ---------- */
+.banner.bad { background: var(--red-tint); border-color: #EBB8AF; }
+.banner.ok { background: var(--green-tint); border-color: #B5DBC4; }
+.banner:has(.banner-acts) { flex-direction: column; align-items: stretch; gap: 10px; }
+.banner-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.banner-acts .mini-btn { background: rgba(255,255,255,.7); color: inherit; border-color: rgba(0,0,0,.12); }
+.health-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
+.health-list li { display: flex; gap: 10px; align-items: flex-start; }
+.health-list b { display: block; font-size: 14px; }
+.health-list .hdot { flex-shrink: 0; width: 18px; height: 18px; margin-top: 1px; border-radius: 50%; background: var(--green); position: relative; }
+.health-list .hdot::after { content: ""; position: absolute; left: 6px; top: 3px; width: 4px; height: 8px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.health-list li.warn .hdot { background: var(--amber); } .health-list li.bad .hdot { background: var(--red); }
+.health-list li.warn .hdot::after, .health-list li.bad .hdot::after { content: "!"; border: 0; transform: none; left: 0; right: 0; top: 0; width: auto; height: auto; color: #fff; font: 800 12px/18px var(--font-body); text-align: center; }
+.health-list li.warn span span, .health-list li.bad span span { color: inherit; }
+.rekey { display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: 14px; background: var(--surface-2); border: 1px solid var(--line-2); }
+.version { border-top: 1px solid var(--line-2); } .version:first-child { border-top: 0; }
+.version-row { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 52px; padding: 8px 0; background: none; border: 0; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+.version-row .sub { display: block; font-size: 12px; color: var(--muted); }
+.version.open .version-row svg { transform: rotate(180deg); }
+.version-body { display: flex; flex-direction: column; gap: 8px; padding: 0 0 12px; font-size: 14px; }
+.version-body p { margin: 0; }
+.help-q { border-top: 1px solid var(--line-2); padding: 2px 0; }
+.help-q:first-of-type { border-top: 0; }
+.help-q summary { min-height: 44px; display: flex; align-items: center; font-weight: 700; cursor: pointer; list-style: none; }
+.help-q summary::-webkit-details-marker { display: none; }
+.help-q summary::after { content: "+"; margin-left: auto; font-size: 20px; color: var(--muted); }
+.help-q[open] summary::after { content: "–"; }
+.help-q > div { padding: 0 0 12px; font-size: 14px; } .help-q p { margin: 0; }
+.vcard.gone { opacity: .55; } .vcard.gone .vby { color: var(--red-ink); font-weight: 700; }
+.health-banners { display: flex; flex-direction: column; gap: 12px; }
+.health-banners:empty { display: none; }

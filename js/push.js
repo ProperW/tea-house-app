@@ -6,6 +6,13 @@
   "use strict";
   const Store = window.Store, C = window.HouseCore;
   const path = () => Store.CFG.pushPath;
+  // Remembers whether you want notifications on this device, so the app can quietly turn
+  // them back on if iPhone or GitHub drops them.
+  const PREF = "teahouse.push.v1";
+  const pref = {
+    get() { try { return JSON.parse(localStorage.getItem(PREF)) || {}; } catch (e) { return {}; } },
+    set(v) { try { localStorage.setItem(PREF, JSON.stringify(Object.assign({ at: new Date().toISOString() }, v))); } catch (e) { /* ignore */ } }
+  };
 
   const b64url = {
     enc(bytes) {
@@ -54,7 +61,8 @@
       const st = this.state;
       st.permission = "Notification" in window ? Notification.permission : "unsupported";
       if (supported()) {
-        try { const reg = await swReady(); const sub = await reg.pushManager.getSubscription(); st.endpoint = sub ? sub.endpoint : null; }
+        // getRegistration answers right away (ready can wait forever if the helper isn't running)
+        try { const reg = await navigator.serviceWorker.getRegistration(); const sub = reg && reg.pushManager ? await reg.pushManager.getSubscription() : null; st.endpoint = sub ? sub.endpoint : null; }
         catch (e) { st.endpoint = null; }
       }
       if (Store.sync) {
@@ -70,7 +78,8 @@
     },
     onThisDevice() { return !!(this.state.endpoint && this.state.permission === "granted" && this.state.devices.some((d) => d.endpoint === this.state.endpoint)); },
 
-    async enable() {
+    async enable(opts) {
+      opts = opts || {};
       if (!Store.sync) throw new Error("Connect to GitHub first (below). The reminders are sent from your private repo.");
       if (!supported()) throw new Error(isIOS() && !isStandalone() ? "On iPhone, add this app to your Home Screen first, then turn on notifications from there." : "This browser can't receive notifications.");
       const perm = await Notification.requestPermission();
@@ -87,7 +96,7 @@
         keys = data.vapid;
         let sub = await reg.pushManager.getSubscription();
         const existing = sub && subKey(sub);
-        if (sub && existing && existing !== keys.publicKey) { await sub.unsubscribe(); sub = null; }
+        if (sub && ((existing && existing !== keys.publicKey) || opts.fresh)) { await sub.unsubscribe(); sub = null; }
         if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64url.dec(keys.publicKey) });
         const j = sub.toJSON();
         this.state.endpoint = j.endpoint;
@@ -95,7 +104,27 @@
         data.subscriptions.push({ device, endpoint: j.endpoint, keys: j.keys, addedAt: C.stamp() });
         return data;
       }, `Turn on notifications for ${device}`);
+      pref.set({ on: true });
       await this.refresh();
+    },
+
+    wanted() { return pref.get().on === true; },
+    /* Called on app open (by health.js). If you had notifications on here but they got lost
+       (iPhone reset them, or GitHub's robot found the old address dead), turn them back on.
+       Never asks for permission: only acts if it was already given. Returns a note, or "". */
+    async heal() {
+      const st = this.state;
+      if (!Store.sync || !supported() || !st.loaded || st.error) return "";
+      if (!("Notification" in window) || Notification.permission !== "granted") return "";
+      const p = pref.get();
+      if (p.off) return "";
+      if (!p.on) { if (this.onThisDevice()) pref.set({ on: true }); else return ""; } // first run after this update
+      if (this.onThisDevice()) return "";
+      if (Date.now() - (p.healAt ? Date.parse(p.healAt) : 0) < 6 * 3600000) return ""; // don't loop
+      pref.set({ on: true, healAt: new Date().toISOString() });
+      // A local address that isn't in the list was dropped (usually because it stopped working): get a new one.
+      await this.enable({ fresh: !!st.endpoint });
+      return this.onThisDevice() ? `Notifications were switched back on for this ${deviceName()}.` : "";
     },
 
     async removeDevice(endpoint) {
@@ -106,6 +135,7 @@
           return data;
         }, "Turn off notifications for a device");
       }
+      if (endpoint === this.state.endpoint) pref.set({ off: true });
       if (supported() && endpoint === this.state.endpoint) {
         try { const reg = await swReady(); const sub = await reg.pushManager.getSubscription(); if (sub) await sub.unsubscribe(); } catch (e) { /* ignore */ }
         this.state.endpoint = null;

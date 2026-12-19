@@ -13,9 +13,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon-192.png" type="image/png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&amp;family=Figtree:wght@400;500;600;700;800&amp;display=swap">
+  <link rel="stylesheet" href="fonts/fonts.css">
   <link rel="stylesheet" href="css/styles.css">
   <script defer src="config.js"></script>
   <script defer src="js/core.js"></script>
@@ -24,17 +22,48 @@
   <script defer src="js/map.js"></script>
   <script defer src="js/store.js"></script>
   <script defer src="js/push.js"></script>
+  <script defer src="js/health.js"></script>
   <script defer src="js/app.js"></script>
   <script defer src="js/screens.js"></script>
   <script defer src="js/settings.js"></script>
 </head>
 <body>
   <div id="app" class="app" aria-live="polite">
-    <main class="screen">
+    <main class="screen" id="loading">
       <div class="eyebrow">Tea House</div>
       <h1 class="headline">Loading your house…</h1>
       <noscript><p class="subline">This app needs JavaScript turned on.</p></noscript>
     </main>
   </div>
+  <script>
+    /* Safety net: if the app can't start (a broken file, a bad update), show a way out
+       instead of a page stuck on "Loading". Nothing here touches your data on GitHub. */
+    (function () {
+      var firstError = "";
+      window.addEventListener("error", function (e) { if (!firstError) firstError = (e && e.message) || "Unknown error"; });
+      window.addEventListener("load", function () {
+        setTimeout(function () {
+          if (!document.getElementById("loading")) return; // the app started fine
+          var app = document.getElementById("app");
+          app.innerHTML = '<main class="screen"><h1 class="headline">The app couldn\'t start</h1>' +
+            '<p class="subline">Your data is safe: it\'s in your private GitHub repo, and on this device.</p>' +
+            '<section class="card panel"><p class="field-help" id="why"></p>' +
+            '<ol class="steps"><li>Tap <b>Try again</b>. Most problems are a bad internet moment.</li>' +
+            '<li>Still stuck? Tap <b>Start fresh on this device</b>. It clears this device\'s copy and the saved app files, then reloads your data from GitHub. Changes made on this device that never synced would be lost.</li></ol>' +
+            '<div class="btn-row"><button type="button" class="btn primary" style="margin:0" id="r1">Try again</button><button type="button" class="btn" id="r2">Start fresh on this device</button></div></section></main>';
+          document.getElementById("why").textContent = firstError ? "What went wrong: " + firstError : "It took too long to start.";
+          document.getElementById("r1").onclick = function () { location.reload(); };
+          document.getElementById("r2").onclick = function () {
+            try { localStorage.removeItem("teahouse.doc.v2"); localStorage.removeItem("teahouse.mapview.v1"); } catch (e) {}
+            var done = function () { location.reload(); };
+            var jobs = [];
+            if (window.caches) jobs.push(caches.keys().then(function (k) { return Promise.all(k.map(function (x) { return caches.delete(x); })); }));
+            if (navigator.serviceWorker) jobs.push(navigator.serviceWorker.getRegistrations().then(function (r) { return Promise.all(r.map(function (x) { return x.update(); })); }));
+            Promise.all(jobs).then(done, done);
+          };
+        }, 8000);
+      });
+    })();
+  </script>
 </body>
 </html>

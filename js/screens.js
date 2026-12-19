@@ -134,7 +134,8 @@
       ${(g.tips || []).length ? `<div class="callout tip">${L("bulb", 18, 2)}<ul>${g.tips.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>` : ""}
       ${vids.length ? `<div class="guide-h" id="howto-videos">Watch how</div><div class="videos">${vids.map((v) => {
         const id = ytId(v.url);
-        return `<a class="vcard" href="${esc(safeUrl(v.url))}" target="_blank" rel="noopener"><span class="vthumb" ${id ? `style="background-image:url('https://i.ytimg.com/vi/${id}/mqdefault.jpg')"` : ""}><span class="vplay">${L("play", 16, 2.4)}</span></span><span class="vtitle">${esc(v.title || "Video")}</span><span class="vby">${esc(v.by ? "YouTube · " + v.by : "YouTube")}</span></a>`;
+        const gone = window.Health && window.Health.brokenVideos().includes(v.url); // found by the monthly check
+        return `<a class="vcard${gone ? " gone" : ""}" href="${esc(safeUrl(v.url))}" target="_blank" rel="noopener"><span class="vthumb" ${id ? `style="background-image:url('https://i.ytimg.com/vi/${id}/mqdefault.jpg')"` : ""}><span class="vplay">${L("play", 16, 2.4)}</span></span><span class="vtitle">${esc(v.title || "Video")}</span><span class="vby">${gone ? "No longer on YouTube · tap Edit to replace it" : esc(v.by ? "YouTube · " + v.by : "YouTube")}</span></a>`;
       }).join("")}</div>` : ""}
       ${(g.links || []).filter((x) => x && x.url).map((x) => `<a class="glink" href="${esc(safeUrl(x.url))}" target="_blank" rel="noopener">${L("link", 16)}<span>${esc(x.title || x.url)}</span></a>`).join("")}
       <a class="btn link" data-yt style="align-self:flex-start;padding:0;min-height:36px" href="${ytSearch(t)}" target="_blank" rel="noopener">${L("search", 16)}More videos on YouTube</a>

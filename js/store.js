@@ -51,6 +51,16 @@
     e.offline = true; e.cause = err;
     return e;
   }
+  /* The data file on GitHub, read safely: a damaged file stops syncing with a clear message
+     and is never overwritten (so nothing in it is lost). */
+  function parseRemote(text) {
+    try { return C.normalize(JSON.parse(text)); }
+    catch (err) {
+      const e = new Error("Your data file on GitHub is damaged (it isn't valid JSON), so syncing is paused and nothing was overwritten. Fix: Settings → Backup → Earlier versions, pick the latest good one and restore it.");
+      e.damaged = true;
+      throw e;
+    }
+  }
   function stripUntouchedStarter(doc) {
     const d = C.clone(doc);
     delete d.starter;
@@ -111,6 +121,11 @@
           body: body ? JSON.stringify(body) : undefined
         });
       } catch (err) { throw offlineError(err); }
+      // GitHub says when the key expires (if it does). Keep it so the app can warn ahead of time.
+      const exp = res.headers.get("github-authentication-token-expiration");
+      if (exp && this.sync && this.sync.tokenExpires !== exp) { this.sync.tokenExpires = exp; this.saveSyncCfg(); }
+      if (res.status === 401 && this.sync) { this.sync.keyRejected = true; this.saveSyncCfg(); }
+      else if (res.ok && this.sync && this.sync.keyRejected) { delete this.sync.keyRejected; this.saveSyncCfg(); }
       return res;
     },
     async getFile(path) {
@@ -152,6 +167,44 @@
         catch (e) { if (!e.conflict || attempt === 3) throw e; }
       }
     },
+    /* Past versions of your data file (GitHub keeps every one). */
+    async history(page) {
+      const s = this.sync;
+      const res = await this.api("GET", `/repos/${s.repo}/commits?path=${encodeURIComponent(CFG.dataPath)}&sha=${encodeURIComponent(s.branch)}&per_page=40&page=${page || 1}`);
+      if (!res.ok) throw await apiError(res, "repo");
+      return (await res.json()).map((c) => ({ sha: c.sha, date: (c.commit.committer && c.commit.committer.date) || (c.commit.author && c.commit.author.date), message: c.commit.message, url: c.html_url }));
+    },
+    async versionAt(sha) {
+      const s = this.sync;
+      const res = await this.api("GET", `/repos/${s.repo}/contents/${encPath(CFG.dataPath)}?ref=${encodeURIComponent(sha)}`);
+      if (!res.ok) throw await apiError(res, "file");
+      const j = await res.json();
+      let b64 = j.content || "";
+      if (!b64 && j.size > 0) { const r2 = await this.api("GET", `/repos/${s.repo}/git/blobs/${j.sha}`); if (!r2.ok) throw await apiError(r2, "file"); b64 = (await r2.json()).content; }
+      try { return C.normalize(JSON.parse(new TextDecoder().decode(b64ToBytes(b64)))); }
+      catch (e) { throw new Error("That version of the file is damaged too. Pick an older one."); }
+    },
+    /* The reminder robot on GitHub: is it switched on, and how did its last run go? */
+    async robot() {
+      const s = this.sync, wf = encodeURIComponent(CFG.workflowFile);
+      const [a, b] = await Promise.all([
+        this.api("GET", `/repos/${s.repo}/actions/workflows/${wf}`),
+        this.api("GET", `/repos/${s.repo}/actions/workflows/${wf}/runs?per_page=10&status=completed`)
+      ]);
+      if (!a.ok) throw await apiError(a, "actions");
+      const info = await a.json();
+      const runs = b.ok ? ((await b.json()).workflow_runs || []) : [];
+      const last = runs[0];
+      return {
+        state: info.state, url: info.html_url,
+        lastRun: last ? { at: last.updated_at || last.created_at, conclusion: last.conclusion, url: last.html_url, event: last.event } : null
+      };
+    },
+    async enableRobot() {
+      const s = this.sync;
+      const res = await this.api("PUT", `/repos/${s.repo}/actions/workflows/${encodeURIComponent(CFG.workflowFile)}/enable`);
+      if (!res.ok) throw await apiError(res, "actions");
+    },
     async runWorkflow(inputs) {
       const s = this.sync;
       const res = await this.api("POST", `/repos/${s.repo}/actions/workflows/${encodeURIComponent(CFG.workflowFile)}/dispatches`, { ref: s.branch, inputs: inputs || {} });
@@ -173,7 +226,7 @@
         const remote = await this.getFile(CFG.dataPath);
         let created = false;
         if (remote) {
-          const remoteDoc = C.normalize(JSON.parse(remote.text()));
+          const remoteDoc = parseRemote(remote.text());
           this.doc = C.merge(stripUntouchedStarter(this.doc), remoteDoc);
           this.sync.sha = remote.sha;
           this.sync.dirty = !C.sameData(this.doc, remoteDoc);
@@ -196,6 +249,23 @@
       this.sync = null; this.saveSyncCfg();
       this.setStatus("local");
     },
+    /* Swap in a new GitHub key without disconnecting (keeps any changes waiting to sync). */
+    async setToken(token) {
+      token = String(token || "").trim();
+      if (!token) throw new Error("Paste your new GitHub key first.");
+      if (!this.sync) throw new Error("Connect first.");
+      const old = { token: this.sync.token, tokenExpires: this.sync.tokenExpires };
+      this.sync.token = token; delete this.sync.tokenExpires;
+      try {
+        const r = await this.api("GET", `/repos/${this.sync.repo}`);
+        if (!r.ok) throw await apiError(r, "repo");
+        const info = await r.json();
+        if (info.permissions && info.permissions.push === false) throw new Error("This GitHub key can only read the repo. Give it Contents: Read and write.");
+      } catch (e) { Object.assign(this.sync, old); this.saveSyncCfg(); throw e; }
+      delete this.sync.keyRejected;
+      this.saveSyncCfg();
+      await this.syncNow(true);
+    },
 
     /* ---------- syncing ---------- */
     timer: null, busy: false, again: false,
@@ -209,8 +279,14 @@
       try {
         for (let attempt = 0; attempt < 4; attempt++) {
           const remote = await this.getFile(CFG.dataPath);
-          const remoteDoc = remote ? C.normalize(JSON.parse(remote.text())) : null;
-          const merged = remoteDoc ? C.merge(this.doc, remoteDoc) : C.normalize(this.doc);
+          let remoteDoc = null;
+          if (remote) {
+            try { remoteDoc = parseRemote(remote.text()); }
+            catch (e) { if (!(e.damaged && this.overwriteDamaged)) throw e; } // you chose to replace the damaged file
+          }
+          // Never let the starter list leak into your real data (e.g. if this device lost its storage).
+          const mine = stripUntouchedStarter(this.doc);
+          const merged = remoteDoc ? C.merge(mine, remoteDoc) : C.normalize(mine);
           // Keep any edits made while we were waiting on GitHub.
           const next = this.rev === startRev ? merged : C.merge(this.doc, merged);
           const changedHere = !C.sameData(next, this.doc);
@@ -222,6 +298,7 @@
             break;
           } catch (e) { if (!e.conflict || attempt === 3) throw e; }
         }
+        this.overwriteDamaged = false;
         this.sync.dirty = this.rev !== startRev;
         this.sync.lastSync = Date.now();
         this.saveSyncCfg();

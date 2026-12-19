@@ -186,7 +186,7 @@
       <button type="button" class="check" data-act="done" data-id="${esc(t.id)}" aria-label="Mark ${esc(t.name)} done today">${L("check", 18, 2.4)}</button>
     </div>`;
   }
-  function tabOf() { const root = S.stack.length ? S.stack[0].screen : S.screen; return root === "home" ? "home" : root === "settings" || root === "raw" ? "settings" : "details"; }
+  function tabOf() { const root = S.stack.length ? S.stack[0].screen : S.screen; return root === "home" ? "home" : root === "settings" || root === "raw" || root === "versions" ? "settings" : "details"; }
   function tabbar() {
     const cur = tabOf();
     const b = (to, icon, label) => `<button type="button" data-act="tab" data-to="${to}" ${cur === to ? 'aria-current="page"' : ""}>${L(icon, 22)}${label}</button>`;
@@ -361,7 +361,13 @@
   }
   function houseVisual(sum) {
     const s = settings(), pic = s.picture || {};
-    if (pic.kind === "map" && D().map && window.HouseMap) return mapVisual(sum);
+    if (pic.kind === "map" && D().map && window.HouseMap) {
+      try { const out = mapVisual(sum); S.mapProblem = null; return out; }
+      catch (e) { // something in the map data is off: show the cottage instead of breaking Home
+        console.error(e);
+        S._map = null; S.mapProblem = e.message || String(e);
+      }
+    }
     S._map = null;
     const pins = cats().filter((c) => c.showOnHouse);
     const usePhoto = pic.kind === "photo" && Store.picture && Store.picture.sha === pic.sha;
@@ -373,9 +379,10 @@
       ? `<img class="house-photo" src="${Store.picture.dataUrl}" alt="">`
       : Art.houseSVG({ cats: pic.cats !== false, crows: pic.crows !== false });
     const stage = `<div class="visual-stage ${S.layoutEdit ? "editing" : ""}" id="stage" style="aspect-ratio:${aspect}">${picture}${glow}${pins.map((c) => zonePill(c, sum.zones[c.id])).join("")}</div>`;
-    const foot = S.layoutEdit
+    const problem = S.mapProblem && pic.kind === "map" ? `<p class="field-help" style="color:var(--red-ink);margin:8px 4px 0">The 3D map couldn't be drawn (${esc(S.mapProblem)}), so here's the cottage. Something in the map data looks off; Settings → Backup → Earlier versions can bring back a version that worked.</p>` : "";
+    const foot = problem + (S.layoutEdit
       ? `<div class="layout-bar"><span>Drag the labels to where they belong.</span><button type="button" class="btn small" data-act="layout-done">Done</button></div>`
-      : `<div class="legend"><span class="k"><span class="dot" style="background:var(--red)"></span>To do</span><span class="k"><span class="dot" style="background:var(--amber)"></span>Soon</span><span class="k"><span class="dot" style="background:var(--green)"></span>All good</span><span class="hint"><button type="button" class="sync-chip" data-act="layout-edit">${L("move", 14)}Move labels</button></span></div>`;
+      : `<div class="legend"><span class="k"><span class="dot" style="background:var(--red)"></span>To do</span><span class="k"><span class="dot" style="background:var(--amber)"></span>Soon</span><span class="k"><span class="dot" style="background:var(--green)"></span>All good</span><span class="hint"><button type="button" class="sync-chip" data-act="layout-edit">${L("move", 14)}Move labels</button></span></div>`);
     return stage + foot;
   }
 
@@ -419,7 +426,7 @@
         <h1 class="headline">${headline}</h1>
         <p class="subline">${bits.join(" · ")}</p>
       </header>
-      ${banner}
+      ${banner}<div id="health-banners" class="health-banners">${App.healthBanner ? App.healthBanner() : ""}</div>
       <div class="seg" role="group" aria-label="Home view">
         <button type="button" data-act="visual" data-v="house" aria-pressed="${S.visual === "house"}">House</button>
         <button type="button" data-act="visual" data-v="year" aria-pressed="${S.visual === "year"}">Year</button>
@@ -432,11 +439,29 @@
 
   /* ---------- navigation ---------- */
   const screens = { home: renderHome };
+  /* If a screen can't be drawn (e.g. something odd in hand-edited data), show a way out
+     instead of a blank app. Your data is untouched. */
+  function rescueHTML(e) {
+    return `<main class="screen"><header><h1 class="headline">Something went wrong</h1>
+      <p class="subline">This screen couldn't be shown. Your data is safe on this device and on GitHub.</p></header>
+      <section class="card panel"><p class="field-help" style="color:var(--red-ink)">${esc(e && e.message ? e.message : String(e))}</p>
+      <div class="btn-row"><button type="button" class="btn small" data-act="tab" data-to="home">Go to Home</button><button type="button" class="btn small" data-act="tab" data-to="settings">Settings</button><button type="button" class="btn small" data-act="app-reload">Reload</button></div>
+      <p class="panel-note">If it keeps happening, something in your data may be off. In Settings → Backup → <b>Earlier versions</b> you can restore a version from before it started.</p></section></main>`;
+  }
   function render(keepScroll) {
     const root = document.getElementById("app");
     const fn = screens[S.screen] || renderHome;
     const y = window.scrollY;
-    root.innerHTML = fn() + tabbar();
+    let html;
+    try { html = fn(); }
+    catch (e) {
+      console.error(e);
+      html = rescueHTML(e);
+      if (S.screen === "home" && S.visual === "house") { // try Home again with the year wheel
+        try { S.visual = "year"; html = fn(); } catch (e2) { html = rescueHTML(e2); }
+      }
+    }
+    root.innerHTML = html + tabbar();
     fitPills();
     if (keepScroll) window.scrollTo(0, y);
     renderToast();
@@ -523,8 +548,13 @@
     if (!el) return;
     if (S._noClick && Date.now() - S._noClick < 350 && el.closest("#stage") && !el.closest(".map-ctl")) return;
     const fn = handlers[el.dataset.act];
-    if (fn) fn(el, e);
+    if (!fn) return;
+    try {
+      const out = fn(el, e);
+      if (out && typeof out.catch === "function") out.catch(oops);
+    } catch (err) { oops(err); }
   });
+  function oops(err) { console.error(err); showToast(`That didn't work: ${err && err.message ? err.message : err}`); }
   document.addEventListener("keydown", (e) => {
     if (e.key !== "Enter" && e.key !== " ") return;
     const el = e.target.closest && e.target.closest('[role="button"][data-act]');
@@ -716,6 +746,9 @@
   Store.onChange((kind) => {
     if (kind === "remote" || kind === "picture") safeRender();
     else if (kind === "status") {
+      // A sync problem starting or ending changes the Home banners: update just those.
+      const bad = Store.status.state === "error";
+      if (bad !== S.lastStatusBad) { S.lastStatusBad = bad; if (App.refreshHealth) App.refreshHealth(); }
       const el = document.getElementById("sync-chip");
       if (el) el.outerHTML = syncChip();
       if (App.onStatus) App.onStatus();
@@ -736,6 +769,7 @@
     Store.load();
     render();
     Store.start();
+    if (window.Health) window.Health.start();
     if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => { /* offline support unavailable */ });
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => { /* ignore */ });
   }

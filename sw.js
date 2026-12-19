@@ -1,9 +1,10 @@
 /* sw.js — lets the app open without internet, and shows reminder notifications.
    When you change the app's files, bump VERSION so phones pick up the new copy. */
-const VERSION = "teahouse-v3";
+const VERSION = "teahouse-v4";
 const FILES = [
   "./", "index.html", "config.js", "manifest.webmanifest", "css/styles.css",
-  "js/core.js", "js/icons.js", "js/art.js", "js/map.js", "js/store.js", "js/push.js", "js/app.js", "js/screens.js", "js/settings.js",
+  "js/core.js", "js/icons.js", "js/art.js", "js/map.js", "js/store.js", "js/push.js", "js/health.js", "js/app.js", "js/screens.js", "js/settings.js",
+  "fonts/fonts.css", "fonts/bricolage-grotesque.woff2", "fonts/figtree.woff2", "fonts/figtree-ext.woff2",
   "icons/icon-192.png", "icons/apple-touch-icon.png"
 ];
 
@@ -13,19 +14,20 @@ self.addEventListener("install", (e) => {
 self.addEventListener("activate", (e) => {
   e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== VERSION).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
-// App files: try the network first (so updates show up), fall back to the saved copy when offline.
+// App files: try the network first (so updates show up). If there's no internet, or it takes
+// more than 4 seconds (bad signal), use the saved copy so the app always opens.
 self.addEventListener("fetch", (e) => {
   const req = e.request;
   if (req.method !== "GET") return;
-  const url = new URL(req.url);
-  const sameOrigin = url.origin === self.location.origin;
-  const fonts = url.hostname === "fonts.googleapis.com" || url.hostname === "fonts.gstatic.com";
-  if (!sameOrigin && !fonts) return; // GitHub API calls always go straight to the network
+  if (new URL(req.url).origin !== self.location.origin) return; // GitHub calls always go straight to the network
+  const saved = () => caches.match(req, { ignoreSearch: true });
+  const fresh = fetch(req).then((res) => {
+    if (res && res.ok) { const copy = res.clone(); caches.open(VERSION).then((c) => c.put(req, copy)); }
+    return res;
+  });
+  const slow = new Promise((resolve) => setTimeout(() => saved().then((hit) => hit && resolve(hit)), 4000));
   e.respondWith(
-    fetch(req).then((res) => {
-      if (res && (res.ok || res.type === "opaque")) { const copy = res.clone(); caches.open(VERSION).then((c) => c.put(req, copy)); }
-      return res;
-    }).catch(() => caches.match(req, { ignoreSearch: true }).then((hit) => hit || caches.match("index.html")))
+    Promise.race([fresh, slow]).catch(() => saved().then((hit) => hit || (req.mode === "navigate" ? caches.match("index.html") : Response.error())))
   );
 });
 
