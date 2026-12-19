@@ -307,3 +307,46 @@ textarea, .text { width: 100%; padding: 12px; border: 1.5px solid var(--line); b
 .visual-stage.map:not(.editing) .map-item { pointer-events: none; }
 .visual-stage.map.editing { touch-action: none; }
 .layout-bar .chip-pick button { min-height: 36px; font-size: 13px; padding: 0 10px; }
+
+/* Map view controls */
+.map-ctl { position: absolute; left: 6px; bottom: 6px; z-index: 2; display: flex; gap: 2px; padding: 3px; border-radius: 12px; background: rgba(255,255,255,0.88); box-shadow: 0 1px 4px rgba(0,0,0,.15); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
+.map-ctl button { width: 32px; height: 32px; border: 0; border-radius: 9px; background: transparent; color: var(--fg); display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.map-ctl button:active { background: var(--line-2); }
+.visual-stage.map { touch-action: pan-y; overflow: hidden; }
+.visual-stage.map.zoomed, .visual-stage.map.editing { touch-action: none; }
+
+/* How-to guides */
+.guide { gap: 10px; }
+.guide-meta { display: flex; flex-wrap: wrap; gap: 6px; }
+.gchip { display: inline-flex; align-items: center; gap: 5px; padding: 5px 10px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--line-2); font-size: 12px; font-weight: 700; color: var(--fg); text-decoration: none; }
+.gchip.lv-easy { background: var(--green-tint); border-color: transparent; color: var(--green-ink); }
+.gchip.lv-medium { background: var(--amber-tint); border-color: transparent; color: var(--amber-ink); }
+.gchip.lv-hard, .gchip.lv-pro { background: #E4EAF2; border-color: transparent; color: #2D4A6B; }
+.guide-why { margin: 0; font-size: 14px; color: var(--fg); line-height: 1.45; }
+.guide-h { font-size: 12px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-top: 6px; display: flex; align-items: baseline; gap: 8px; scroll-margin-top: 12px; }
+.guide-hint { font-size: 11px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--faint); }
+.supplies { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.supplies li { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; padding: 8px 10px; border-radius: 10px; background: var(--surface-2); }
+.supplies li svg { flex-shrink: 0; margin-top: 1px; color: var(--muted); }
+.gsteps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; position: relative; }
+.gsteps li { display: grid; grid-template-columns: 28px 22px 1fr; gap: 8px; align-items: start; padding: 9px 0; border-bottom: 1px dashed var(--line-2); cursor: pointer; font-size: 14px; line-height: 1.45; }
+.gsteps li:last-child { border-bottom: 0; }
+.gnum { width: 26px; height: 26px; border-radius: 50%; background: var(--fg); color: #FFFFFF; font-size: 13px; font-weight: 800; display: flex; align-items: center; justify-content: center; }
+.gico { color: var(--muted); padding-top: 4px; }
+.gsteps li.done .gtext { text-decoration: line-through; color: var(--faint); }
+.gsteps li.done .gnum { background: var(--green); }
+.callout { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 12px; font-size: 13.5px; line-height: 1.45; }
+.callout svg { flex-shrink: 0; margin-top: 1px; }
+.callout.warn { background: var(--amber-tint); color: #5A3A06; }
+.callout.tip { background: #E8F1F8; color: #1F3F5B; }
+.callout ul { margin: 0; padding-left: 16px; display: flex; flex-direction: column; gap: 4px; }
+.videos { display: grid; grid-auto-flow: column; grid-auto-columns: 78%; gap: 10px; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 4px; margin: 0 -2px; }
+.vcard { scroll-snap-align: start; display: flex; flex-direction: column; gap: 4px; text-decoration: none; color: var(--fg); }
+.vthumb { position: relative; display: block; aspect-ratio: 16 / 9; border-radius: 12px; background: #2B2E33 center / cover no-repeat; overflow: hidden; }
+.vplay { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 46px; height: 32px; border-radius: 9px; background: #E0332B; color: #FFFFFF; display: flex; align-items: center; justify-content: center; }
+.vplay svg { fill: currentColor; }
+.vtitle { font-size: 13.5px; font-weight: 700; line-height: 1.3; }
+.vby { font-size: 12px; color: var(--muted); }
+.glink { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; color: var(--link); text-decoration: none; padding: 6px 0; }
+.btn.yt { color: #B3261E; text-decoration: none; }
+a.btn { text-decoration: none; color: inherit; }

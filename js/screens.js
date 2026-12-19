@@ -98,6 +98,73 @@
     </main>`;
   }
 
+  /* ---------- How-to guide ---------- */
+  const ytId = (url) => { const m = /(?:v=|youtu\.be\/|shorts\/|embed\/)([\w-]{11})/.exec(String(url || "")); return m ? m[1] : null; };
+  const ytSearch = (t) => "https://www.youtube.com/results?search_query=" + encodeURIComponent("how to " + t.name.replace(/[·&]/g, " "));
+  const safeUrl = (u) => /^https?:\/\//i.test(String(u || "")) ? String(u) : "#";
+  function stepIcon(text) {
+    const t = text.toLowerCase();
+    const rules = [[/unplug|breaker|turn (it |the \w+ )?off|switch (it )?off|shut off|power off|turn off|\bis off\b|thermostat to off/, "power"], [/ladder/, "ladder"],
+      [/vacuum|brush|scrub|sweep|wipe|sand|dust/, "brush"], [/rinse|flush|hose|soak|pour|vinegar|spray|water/, "drop"],
+      [/unscrew|screw|wrench|clamp|cover|cap|grille|housing|remove/, "wrench"], [/filter|cartridge/, "furnaceFilter"],
+      [/minutes|wait|dry|hour/, "clock"], [/check|test|look|make sure|confirm/, "search"], [/book|call|ask/, "log"]];
+    for (const [re, icon] of rules) if (re.test(t)) return icon;
+    return "check";
+  }
+  const LEVEL = { easy: "Easy", medium: "Medium", hard: "Hard", pro: "Pro job" };
+  function guideCard(t) {
+    const g = t.guide;
+    if (!g || !(g.steps || []).length) {
+      return `<section class="card panel guide" id="howto">
+        <div class="panel-top"><h2 class="panel-h">How to do it</h2></div>
+        <p class="panel-note">No how-to written for this one yet.</p>
+        <div class="btn-row"><a class="btn small yt" data-yt href="${ytSearch(t)}" target="_blank" rel="noopener">${L("play", 16, 2.4)}Find videos on YouTube</a><button type="button" class="btn small" data-act="guide-edit">${L("edit", 16)}Write the steps</button></div>
+      </section>`;
+    }
+    const level = String(g.level || "").toLowerCase();
+    const vids = (g.videos || []).filter((v) => v && v.url);
+    return `<section class="card panel guide" id="howto">
+      <div class="panel-top"><h2 class="panel-h">How to do it</h2><button type="button" class="mini-btn" data-act="guide-edit">${L("edit", 14)}Edit</button></div>
+      <div class="guide-meta">${g.time ? `<span class="gchip">${L("clock", 14)}${esc(g.time)}</span>` : ""}${LEVEL[level] ? `<span class="gchip lv-${level}">${esc(LEVEL[level])}</span>` : ""}${vids.length ? `<a class="gchip" href="#howto-videos">${L("play", 12, 2.6)}${C.plural(vids.length, "video")}</a>` : ""}</div>
+      ${g.why ? `<p class="guide-why">${esc(g.why)}</p>` : ""}
+      ${(g.supplies || []).length ? `<div class="guide-h">You'll need</div><ul class="supplies">${g.supplies.map((x) => `<li>${L("box", 15)}<span>${esc(x)}</span></li>`).join("")}</ul>` : ""}
+      ${g.safety ? `<div class="callout warn">${L("warn", 18, 2.2)}<span>${esc(g.safety)}</span></div>` : ""}
+      <div class="guide-h">Steps <span class="guide-hint">tap each one as you go</span></div>
+      <ol class="gsteps">${g.steps.map((x, i) => `<li data-act="guide-step" role="button" tabindex="0"><span class="gnum">${i + 1}</span><span class="gico">${L(stepIcon(x), 16)}</span><span class="gtext">${esc(x)}</span></li>`).join("")}</ol>
+      ${(g.tips || []).length ? `<div class="callout tip">${L("bulb", 18, 2)}<ul>${g.tips.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>` : ""}
+      ${vids.length ? `<div class="guide-h" id="howto-videos">Watch how</div><div class="videos">${vids.map((v) => {
+        const id = ytId(v.url);
+        return `<a class="vcard" href="${esc(safeUrl(v.url))}" target="_blank" rel="noopener"><span class="vthumb" ${id ? `style="background-image:url('https://i.ytimg.com/vi/${id}/mqdefault.jpg')"` : ""}><span class="vplay">${L("play", 16, 2.4)}</span></span><span class="vtitle">${esc(v.title || "Video")}</span><span class="vby">${esc(v.by ? "YouTube · " + v.by : "YouTube")}</span></a>`;
+      }).join("")}</div>` : ""}
+      ${(g.links || []).filter((x) => x && x.url).map((x) => `<a class="glink" href="${esc(safeUrl(x.url))}" target="_blank" rel="noopener">${L("link", 16)}<span>${esc(x.title || x.url)}</span></a>`).join("")}
+      <a class="btn link" data-yt style="align-self:flex-start;padding:0;min-height:36px" href="${ytSearch(t)}" target="_blank" rel="noopener">${L("search", 16)}More videos on YouTube</a>
+    </section>`;
+  }
+  function renderGuideEdit() {
+    const t = A.byId(S.taskId); if (!t) return `<main class="screen"><button type="button" class="back" data-act="back">${L("back", 20, 2.2)}Back</button></main>`;
+    const g = t.guide || {};
+    const lines = (a) => esc((a || []).join("\n"));
+    const vlines = (a) => esc((a || []).map((v) => `${v.title || ""} | ${v.url || ""}`).join("\n"));
+    const level = String(g.level || "easy").toLowerCase();
+    return `<main class="screen">
+      <button type="button" class="back" data-act="back">${L("back", 20, 2.2)}${esc(t.name)}</button>
+      <header><h1 class="headline">How-to</h1><p class="subline">Write it the way you'd want to read it next time. One item per line.</p></header>
+      <form class="card panel" data-form="guide">
+        <div class="two-col"><div class="field"><label class="field-label" for="g-time">Takes about</label><input id="g-time" name="time" class="text" value="${esc(g.time || "")}" placeholder="20 min"></div>
+        <div class="field"><label class="field-label" for="g-level">Difficulty</label><select id="g-level" name="level" class="text select">${Object.entries(LEVEL).map(([k, v]) => `<option value="${k}" ${k === level ? "selected" : ""}>${v}</option>`).join("")}</select></div></div>
+        <div class="field"><label class="field-label" for="g-why">Why it matters</label><textarea id="g-why" name="why" rows="2">${esc(g.why || "")}</textarea></div>
+        <div class="field"><label class="field-label" for="g-sup">You'll need</label><textarea id="g-sup" name="supplies" rows="4" placeholder="Replacement filter (16×25×1)">${lines(g.supplies)}</textarea></div>
+        <div class="field"><label class="field-label" for="g-steps">Steps</label><textarea id="g-steps" name="steps" rows="8" placeholder="Turn the system off.">${lines(g.steps)}</textarea></div>
+        <div class="field"><label class="field-label" for="g-safety">Safety</label><textarea id="g-safety" name="safety" rows="2">${esc(g.safety || "")}</textarea></div>
+        <div class="field"><label class="field-label" for="g-tips">Tips</label><textarea id="g-tips" name="tips" rows="3">${lines(g.tips)}</textarea></div>
+        <div class="field"><label class="field-label" for="g-vids">Videos</label><textarea id="g-vids" name="videos" rows="3" placeholder="Title | https://www.youtube.com/watch?v=…">${vlines(g.videos)}</textarea><p class="field-help">One per line: a title, a bar ( | ), then the YouTube link.</p></div>
+        <div class="field"><label class="field-label" for="g-links">Other links</label><textarea id="g-links" name="links" rows="2" placeholder="Maker's manual | https://…">${vlines(g.links)}</textarea></div>
+        <div class="btn-row"><button type="submit" class="btn primary" style="margin:0">Save</button><button type="button" class="btn" data-act="back">Cancel</button></div>
+        ${t.guide ? `<button type="button" class="btn link danger-link" data-act="guide-remove">Remove this how-to</button>` : ""}
+      </form>
+    </main>`;
+  }
+
   /* ---------- Task screen ---------- */
   function niceDate(d) { const x = C.parse(d); return `${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][x.getDay()]}, ${C.fmt(x, true)}`; }
   function gapNote(d, i, hist) {
@@ -146,6 +213,8 @@
           ? `<form class="date-row" data-form="other-date"><label for="other-date" class="sr">Date done</label><input id="other-date" type="date" max="${todayIso}" value="${todayIso}" required><button type="submit" class="btn small">Save</button><button type="button" class="btn small ghost" data-act="other-date-cancel">Cancel</button></form>`
           : `<button type="button" class="btn link" data-act="other-date">Done on a different day</button>`}
       </section>
+
+      ${guideCard(t)}
 
       <section class="card panel" id="history">
         <div class="panel-top"><h2 class="panel-h">Maintenance history</h2><span class="panel-note num">${hist.length ? C.plural(hist.length, "time") : ""}</span></div>
@@ -411,4 +480,19 @@
   A.screens.task = renderTask;
   A.screens.category = renderCategory;
   A.screens.log = renderLog;
+  A.screens.guide = renderGuideEdit;
+  H["guide-edit"] = () => A.go("guide", { taskId: S.taskId }, true);
+  H["guide-step"] = (el) => el.classList.toggle("done");
+  H["guide-remove"] = () => { const t = cur(); if (!t) return; const g = t.guide; delete t.guide; A.updateTask(t.id, {}, true); A.back(); A.showToast("How-to removed", () => A.updateTask(t.id, { guide: g })); };
+  A.submitHandlers.guide = (f) => {
+    const t = cur(); if (!t) return;
+    const val = (n) => f.querySelector(`[name=${n}]`).value.trim();
+    const list = (n) => val(n).split("\n").map((x) => x.trim()).filter(Boolean);
+    const pairs = (n) => list(n).map((x) => { const i = x.lastIndexOf("|"); const title = i >= 0 ? x.slice(0, i).trim() : ""; const url = (i >= 0 ? x.slice(i + 1) : x).trim(); return { title: title || url, url }; }).filter((v) => /^https?:\/\//i.test(v.url));
+    const old = t.guide || {};
+    const guide = { time: val("time"), level: val("level"), why: val("why"), supplies: list("supplies"), steps: list("steps"), safety: val("safety"), tips: list("tips"),
+      videos: pairs("videos").map((v) => Object.assign({}, (old.videos || []).find((o) => o.url === v.url) || {}, v)), links: pairs("links") };
+    A.updateTask(t.id, { guide }, true);
+    A.back(); A.showToast("How-to saved");
+  };
 })();

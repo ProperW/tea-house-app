@@ -16,6 +16,8 @@ Almost everything is editable inside the app:
 | What | Where |
 | --- | --- |
 | Add, rename, delete tasks; how often; priority; icon (or any emoji); notes; history | Tap a task |
+| How-to guide for a task: time, difficulty, supplies, steps, safety, tips, YouTube videos, links | Tap a task → *How to do it* → *Edit* (tasks without one get a YouTube search button) |
+| Turn, tilt and zoom the 3D map | Buttons on the map; pinch to zoom and drag to look around; mouse wheel on a computer |
 | Show several tasks on one card (like the 3 air purifiers) | Task → *Name, category, icon & more* → group name |
 | Add, rename, recolor, reshape, reorder, delete categories | Details → *Edit*, or Settings → Categories |
 | The 3D map: move, turn, remove or add the sauna, garden bed, trees, cats, AC unit and more | Home → *Edit map* |

@@ -174,6 +174,18 @@
         <path d="M6 22h60M6 37h60M6 52h60" stroke="#E0C29C" stroke-width="1.2"/>
         ${flakes.map(([x, y, w, h]) => `<path d="M${x} ${y} l${w} -2 l-2 ${h} l-${w - 3} 1 z" fill="#FFFFFF" stroke="#B89A76" stroke-width="1"/>`).join("")}`;
     },
+    sauna(f) {
+      const k = c(f);
+      return `<rect x="8" y="16" width="56" height="48" rx="3" fill="#2B2E33" stroke="${INK}" stroke-width="2.2"/>
+        <rect x="5" y="11" width="62" height="7" rx="2" fill="#1B1D20" stroke="${INK}" stroke-width="2"/>
+        <path d="M8 26h56M8 34h56M8 42h56M8 50h56M8 58h56" stroke="#454A52" stroke-width="1"/>
+        <rect x="14" y="24" width="20" height="40" fill="#141618"/>
+        <rect x="16" y="26" width="16" height="36" fill="#F2C46B"/>
+        <rect x="16" y="26" width="16" height="14" fill="#FFE2A3" opacity="0.7"/>
+        <rect x="42" y="30" width="16" height="12" fill="#141618"/><rect x="44" y="32" width="12" height="8" fill="#E9B85E"/>
+        ${specks([[19, 33, 1.6], [28, 45, 1.8], [22, 54, 1.5], [30, 30, 1.4], [18, 47, 1.6], [26, 58, 1.7]], k, "rgba(90,62,30,0.75)")}
+        ${k >= 1 ? `<path d="M20 20 q2 -4 0 -7 M28 20 q2 -4 0 -7" stroke="#B9BDB5" stroke-width="1.6" fill="none" stroke-linecap="round"/>` : ""}`;
+    },
     gauge(f) {
       const k = Math.min(1.1, Math.max(0, f));
       const a = Math.PI * (1 - Math.min(1, k)), x = 36 + 22 * Math.cos(a), y = 46 - 22 * Math.sin(a);
@@ -228,6 +240,24 @@
     upload: '<path d="M12 20V9M7 14l5-5 5 5M5 4h14"/>',
     image: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-8 8"/>',
     tag: '<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8" r="1.4"/>',
+    rotL: '<path d="M4 4v5h5"/><path d="M5.5 14a7 7 0 1 0 1.6-7.3L4 9"/>',
+    rotR: '<path d="M20 4v5h-5"/><path d="M18.5 14a7 7 0 1 1-1.6-7.3L20 9"/>',
+    minus: '<path d="M5 12h14"/>',
+    tilt: '<path d="M3 17l9 4 9-4-9-4z"/><path d="M12 13V3M9 6l3-3 3 3"/>',
+    target: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>',
+    power: '<path d="M12 3v8"/><path d="M6.3 7.3a8 8 0 1 0 11.4 0"/>',
+    drop: '<path d="M12 3s6 7 6 11a6 6 0 0 1-12 0c0-4 6-11 6-11z"/>',
+    brush: '<path d="M14 4l6 6-7 7-6-6z"/><path d="M7 11l-3 3a2.5 2.5 0 0 0 3.5 3.5l3-3"/>',
+    wrench: '<path d="M14.5 5.5a4 4 0 0 0 4.9 4.9L21 12l-9 9-3-3 9-9 1.6 1.6"/><path d="M3 21l6-6"/>',
+    ladder: '<path d="M7 3v18M17 3v18M7 7h10M7 12h10M7 17h10"/>',
+    clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    warn: '<path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18h.01"/>',
+    bulb: '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5V16h8v-2.5A6 6 0 0 0 12 3z"/>',
+    play: '<path d="M8 5l11 7-11 7z"/>',
+    link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
+    search: '<circle cx="11" cy="11" r="7"/><path d="M21 21l-5-5"/>',
+    box: '<path d="M3 7l9-4 9 4v10l-9 4-9-4z"/><path d="M3 7l9 4 9-4M12 11v10"/>',
+    sauna: '<rect x="4" y="5" width="16" height="15" rx="1.5"/><path d="M3 5h18M8 9h4v11H8z"/><path d="M15 9h2v3h-2z"/>',
     check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
     home: '<path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/>',
     grid: '<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>',
@@ -244,7 +274,7 @@
     waterFilter: "Water filter", softener: "Softener", waterHeater: "Water heater", valve: "Pipes & valves",
     furnaceFilter: "Furnace filter", purifier: "Air purifier", dryer: "Dryer", bathFan: "Fan vent",
     acUnit: "AC unit", fridge: "Fridge", smokeAlarm: "Smoke alarm", battery: "Battery",
-    lightbulb: "Light bulb", gutters: "Gutters", window: "Window", lawn: "Lawn & garden",
+    lightbulb: "Light bulb", gutters: "Gutters", window: "Window", lawn: "Lawn & garden", sauna: "Sauna",
     mosquito: "Bug trap", bug: "Pest spray", paint: "Paint & walls", gauge: "General"
   };
   const isEmoji = (key) => typeof key === "string" && key.startsWith("emoji:");

@@ -291,12 +291,70 @@
       <button type="button" class="btn small" data-act="map-deselect">OK</button></span></div>`;
     return `<div class="layout-bar"><span>Drag labels and things in the yard. Tap one for more.</span><span class="btn-row" style="flex-wrap:nowrap"><button type="button" class="btn small" data-act="map-add">${L("plus", 16, 2.4)}Add</button><button type="button" class="btn small" data-act="layout-done">Done</button></span></div>`;
   }
+  /* How you're looking at the map on this device: turn, tilt, zoom, and the spot zoomed in on. */
+  const MAPVIEW_KEY = "teahouse.mapview.v1";
+  function mapView() {
+    if (!S.mapView) {
+      const base = (D().map && D().map.view) || {};
+      let saved = null; try { saved = JSON.parse(localStorage.getItem(MAPVIEW_KEY)); } catch (e) { /* none */ }
+      S.mapView = Object.assign({ rotate: base.rotate != null ? base.rotate : 25, tilt: base.tilt != null ? base.tilt : 50, zoom: 1, focus: null }, saved || {});
+    }
+    return S.mapView;
+  }
+  let viewSaveTimer = null;
+  function writeView() { clearTimeout(viewSaveTimer); viewSaveTimer = null; if (S.mapView) { try { localStorage.setItem(MAPVIEW_KEY, JSON.stringify(S.mapView)); } catch (e) { /* ignore */ } } }
+  function saveView() { clearTimeout(viewSaveTimer); viewSaveTimer = setTimeout(writeView, 400); }
+  window.addEventListener("pagehide", () => { if (viewSaveTimer) writeView(); });
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden" && viewSaveTimer) writeView(); });
+  function renderMap(pins) {
+    const map = D().map, v = mapView();
+    const key = JSON.stringify(map.view || {});
+    if (!S._mapAspect || S._mapAspectKey !== key) { const R0 = window.HouseMap.render(map, {}); S._mapAspect = R0.vb.w / R0.vb.h; S._mapAspectKey = key; }
+    return window.HouseMap.render(map, { pins, editing: S.layoutEdit, selected: S.mapSel, view: { rotate: v.rotate, tilt: v.tilt }, zoom: v.zoom, focus: v.focus, aspect: S._mapAspect });
+  }
+  function mapPillsHTML(pins, R, sum) {
+    return pins.map((p) => {
+      const at = R.toPct(p.x, p.y, p.z).map((v) => Math.round(v * 10) / 10);
+      if (at[0] < -2 || at[0] > 102 || at[1] < -2 || at[1] > 102) return "";
+      return zonePill(p.c, sum.zones[p.c.id], at);
+    }).join("");
+  }
+  function mapControls() {
+    const v = mapView(), b = (act, v2, icon, label) => `<button type="button" data-act="${act}" ${v2 != null ? `data-v="${v2}"` : ""} aria-label="${label}" title="${label}">${L(icon, 16, 2.2)}</button>`;
+    return `<div class="map-ctl" aria-label="Map view">${b("map-rot", -45, "rotL", "Turn left")}${b("map-rot", 45, "rotR", "Turn right")}${b("map-tilt", null, "tilt", "Change the angle")}${b("map-zoom", 0.7, "minus", "Zoom out")}${b("map-zoom", 1.45, "plus", "Zoom in")}${v.zoom > 1.01 || v.rotate !== ((D().map.view || {}).rotate ?? 25) || v.tilt !== ((D().map.view || {}).tilt ?? 50) ? b("map-reset", null, "target", "Back to the starting view") : ""}</div>`;
+  }
+  /* Redraw just the map and its labels (for zooming, turning and dragging). */
+  function refreshMapStage() {
+    const stage = document.getElementById("stage"); if (!stage || !S._map) return;
+    const sum = summary(), pins = mapPins(sum), R = renderMap(pins);
+    S._map = R;
+    const old = stage.querySelector("svg.map-svg"); if (old) old.outerHTML = R.svg;
+    stage.querySelectorAll(".zone-pill").forEach((el) => el.remove());
+    stage.insertAdjacentHTML("beforeend", mapPillsHTML(pins, R, sum));
+    const ctl = stage.querySelector(".map-ctl"); if (ctl) ctl.outerHTML = mapControls();
+    stage.classList.toggle("zoomed", mapView().zoom > 1.01);
+    fitPills();
+  }
+  let viewAnim = 0;
+  function animateView(target, ms) {
+    const v = mapView(), from = Object.assign({}, v), t0 = performance.now(), dur = ms || 320;
+    cancelAnimationFrame(viewAnim);
+    const step = (now) => {
+      const k = Math.min(1, (now - t0) / dur), e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+      for (const key of ["rotate", "tilt", "zoom"]) if (target[key] != null) v[key] = from[key] + (target[key] - from[key]) * e;
+      refreshMapStage();
+      if (k < 1) viewAnim = requestAnimationFrame(step);
+      else { for (const key of ["rotate", "tilt", "zoom"]) if (target[key] != null) v[key] = target[key]; v.rotate = ((v.rotate % 360) + 360) % 360; if (v.zoom <= 1.01) { v.zoom = 1; v.focus = null; } refreshMapStage(); saveView(); }
+    };
+    viewAnim = requestAnimationFrame(step);
+  }
+
   function mapVisual(sum) {
     const pins = mapPins(sum);
-    const R = window.HouseMap.render(D().map, { pins, editing: S.layoutEdit, selected: S.mapSel });
+    const R = renderMap(pins);
     S._map = R;
-    const pills = pins.map((p) => zonePill(p.c, sum.zones[p.c.id], R.toPct(p.x, p.y, p.z).map((v) => Math.round(v * 10) / 10))).join("");
-    const stage = `<div class="visual-stage map ${S.layoutEdit ? "editing" : ""}" id="stage" style="aspect-ratio:${(R.vb.w / R.vb.h).toFixed(3)}">${R.svg}${pills}</div>`;
+    const pills = mapPillsHTML(pins, R, sum);
+    const stage = `<div class="visual-stage map ${S.layoutEdit ? "editing" : ""} ${mapView().zoom > 1.01 ? "zoomed" : ""}" id="stage" style="aspect-ratio:${(R.vb.w / R.vb.h).toFixed(3)}">${R.svg}${mapControls()}${pills}</div>`;
     const foot = S.layoutEdit ? mapFooter()
       : `<div class="legend"><span class="k"><span class="dot" style="background:var(--red)"></span>To do</span><span class="k"><span class="dot" style="background:var(--amber)"></span>Soon</span><span class="k"><span class="dot" style="background:var(--green)"></span>All good</span><span class="hint"><button type="button" class="sync-chip" data-act="layout-edit">${L("edit", 14)}Edit map</button></span></div>`;
     return stage + foot;
@@ -452,6 +510,10 @@
       showToast(`Removed ${(window.HouseMap.TYPES[it.type] || {}).label || "it"}`, () => { updateMap((m) => { m.items = m.items.concat(it); }); });
     },
     "map-deselect": () => { S.mapSel = null; render(true); },
+    "map-rot": (el) => animateView({ rotate: mapView().rotate + Number(el.dataset.v) }),
+    "map-tilt": () => { const t = mapView().tilt, next = t < 41 ? 50 : t < 61 ? 72 : 32; animateView({ tilt: next }); },
+    "map-zoom": (el) => { const v = mapView(); if (!v.focus && S._map) v.focus = S._map.fromPct(50, 50, 0); animateView({ zoom: Math.max(1, Math.min(6, v.zoom * Number(el.dataset.v))) }, 220); },
+    "map-reset": () => { const base = D().map.view || {}; animateView({ rotate: base.rotate ?? 25, tilt: base.tilt ?? 50, zoom: 1 }); },
     "goto-sync": () => { go("settings"); const el = document.getElementById("sync"); if (el) el.scrollIntoView({ block: "start" }); },
     "undo-toast": () => { if (!S.toast || !S.toast.undo) return; const u = S.toast.undo; S.toast = null; renderToast(); u(); },
     "alt-toast": () => { if (!S.toast || !S.toast.alt) return; const f = S.toast.alt.fn; S.toast = null; renderToast(); f(); }
@@ -459,6 +521,7 @@
   document.addEventListener("click", (e) => {
     const el = e.target.closest("[data-act]");
     if (!el) return;
+    if (S._noClick && Date.now() - S._noClick < 350 && el.closest("#stage") && !el.closest(".map-ctl")) return;
     const fn = handlers[el.dataset.act];
     if (fn) fn(el, e);
   });
@@ -476,10 +539,81 @@
   let itemDrag = null;
   function redrawMap() {
     const stage = document.getElementById("stage"); if (!stage || !S._map) return;
-    const R = window.HouseMap.render(D().map, { pins: mapPins(summary()), editing: true, selected: S.mapSel });
+    const R = renderMap(mapPins(summary()));
     S._map = R;
     const old = stage.querySelector("svg.map-svg"); if (old) old.outerHTML = R.svg;
   }
+  /* Pinch to zoom and drag to look around (map only). */
+  const touches = new Map(); let gesture = null;
+  const pctOf = (x, y) => { const r = document.getElementById("stage").getBoundingClientRect(); return [((x - r.left) / r.width) * 100, ((y - r.top) / r.height) * 100]; };
+  function startGesture() {
+    const pts = Array.from(touches.values()), v = mapView();
+    if (!S._map) return;
+    if (pts.length >= 2) {
+      const [a, b] = pts, mid = pctOf((a.x + b.x) / 2, (a.y + b.y) / 2);
+      gesture = { kind: "pinch", d0: Math.hypot(a.x - b.x, a.y - b.y), z0: v.zoom, ground: S._map.fromPct(mid[0], mid[1], 0) };
+    } else if (pts.length === 1 && v.zoom > 1.01) {
+      const p = pctOf(pts[0].x, pts[0].y);
+      gesture = { kind: "pan", ground: S._map.fromPct(p[0], p[1], 0), moved: false };
+    } else gesture = null;
+  }
+  function moveGesture() {
+    if (!gesture || !S._map) return;
+    const v = mapView(), pts = Array.from(touches.values());
+    if (gesture.kind === "pinch" && pts.length >= 2) {
+      const [a, b] = pts, mid = pctOf((a.x + b.x) / 2, (a.y + b.y) / 2);
+      v.zoom = Math.max(1, Math.min(6, gesture.z0 * Math.hypot(a.x - b.x, a.y - b.y) / Math.max(1, gesture.d0)));
+      if (!v.focus) v.focus = gesture.ground.slice();
+      for (let k = 0; k < 2; k++) { // keep the spot between your fingers under your fingers
+        const R = renderMap([]), now = R.fromPct(mid[0], mid[1], 0);
+        v.focus = [v.focus[0] + gesture.ground[0] - now[0], v.focus[1] + gesture.ground[1] - now[1]];
+      }
+    } else if (gesture.kind === "pan" && pts.length === 1) {
+      const p = pctOf(pts[0].x, pts[0].y), now = S._map.fromPct(p[0], p[1], 0);
+      v.focus = v.focus || S._map.fromPct(50, 50, 0);
+      v.focus = [v.focus[0] + gesture.ground[0] - now[0], v.focus[1] + gesture.ground[1] - now[1]];
+      gesture.moved = true;
+    }
+    if (v.zoom <= 1.01) { v.zoom = 1; }
+    if (!gesture.raf) gesture.raf = requestAnimationFrame(() => { if (gesture) gesture.raf = 0; refreshMapStage(); });
+  }
+  document.addEventListener("pointerdown", (e) => {
+    const onMap = S._map && e.target.closest("#stage") && !e.target.closest(".map-ctl");
+    if (!onMap || e.target.closest(".zone-pill") && S.layoutEdit || (S.layoutEdit && e.target.closest("[data-item]"))) return;
+    touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (touches.size >= 2 || mapView().zoom > 1.01) { sx = null; startGesture(); }
+  }, true);
+  document.addEventListener("pointermove", (e) => {
+    if (!touches.has(e.pointerId)) return;
+    touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (gesture) { e.preventDefault(); moveGesture(); }
+  }, { passive: false });
+  const liftTouch = (e) => {
+    if (!touches.has(e.pointerId)) return;
+    touches.delete(e.pointerId);
+    if (gesture) {
+      const v = mapView();
+      if (v.zoom <= 1.01) { v.zoom = 1; v.focus = null; }
+      saveView();
+      if (gesture.kind === "pinch" || gesture.moved) { S._noClick = Date.now(); sx = null; }
+      gesture = null;
+      if (touches.size) startGesture(); else refreshMapStage();
+    }
+  };
+  document.addEventListener("pointerup", liftTouch, true);
+  document.addEventListener("pointercancel", liftTouch, true);
+  document.addEventListener("wheel", (e) => {
+    if (!S._map || !e.target.closest("#stage")) return;
+    e.preventDefault();
+    const v = mapView(), p = pctOf(e.clientX, e.clientY), ground = S._map.fromPct(p[0], p[1], 0);
+    v.zoom = Math.max(1, Math.min(6, v.zoom * Math.exp(-e.deltaY * 0.0022)));
+    v.focus = v.focus || ground.slice();
+    const R = renderMap([]), now = R.fromPct(p[0], p[1], 0);
+    v.focus = [v.focus[0] + ground[0] - now[0], v.focus[1] + ground[1] - now[1]];
+    if (v.zoom <= 1.01) { v.zoom = 1; v.focus = null; }
+    refreshMapStage(); saveView();
+  }, { passive: false });
+
   document.addEventListener("pointerdown", (e) => {
     const itemEl = S.layoutEdit && S._map && !e.target.closest(".zone-pill") && e.target.closest("[data-item]");
     if (itemEl) {
@@ -498,7 +632,7 @@
       e.preventDefault();
       return;
     }
-    if (!S.layoutEdit && e.target.closest("#visual")) { sx = e.clientX; sy = e.clientY; } else sx = null;
+    if (!S.layoutEdit && e.target.closest("#visual") && !e.target.closest(".map-ctl") && !(S._map && (mapView().zoom > 1.01 || touches.size > 1))) { sx = e.clientX; sy = e.clientY; } else sx = null;
   });
   document.addEventListener("pointermove", (e) => {
     if (itemDrag) {
@@ -557,7 +691,10 @@
     obj[key] = val;
     if (scope === "task" && key === "group" && !val) { delete obj.group; delete obj.short; }
     // Update what's on screen without redrawing it, so the next tap isn't lost.
-    if (e.target.dataset.live === "title") { const h = document.querySelector(".hero-name"); if (h) h.textContent = val; }
+    if (e.target.dataset.live === "title") {
+      const h = document.querySelector(".hero-name"); if (h) h.textContent = val;
+      if (scope === "task") document.querySelectorAll("a[data-yt]").forEach((a) => { a.href = "https://www.youtube.com/results?search_query=" + encodeURIComponent("how to " + val.replace(/[·&]/g, " ")); });
+    }
     if (scope === "task" && key === "group") { const f = document.getElementById("short-field"); if (f) f.hidden = !val; }
     stampIt(obj);
     clearTimeout(bindTimer);

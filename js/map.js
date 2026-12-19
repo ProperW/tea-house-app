@@ -398,7 +398,7 @@
 
   function render(map, opts) {
     opts = opts || {};
-    const cam = camera(map.view);
+    const cam = camera(Object.assign({}, map.view, opts.view || {}));
     const ctx = makeCtx(cam);
     const { poly, at } = ctx;
     // View box: the lot (plus building heights), with a small margin
@@ -407,9 +407,25 @@
     let minX = Math.min(...pts.map((p) => p[0])) - pad, maxX = Math.max(...pts.map((p) => p[0])) + pad;
     let minY = Math.min(...pts.map((p) => p[1])) - pad - 8, maxY = Math.max(...pts.map((p) => p[1])) + pad;
     if (map.view && map.view.crop) [minX, minY, maxX, maxY] = map.view.crop;
-    const vb = { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
+    // Keep the picture's shape steady while turning (opts.aspect = width / height)
+    if (opts.aspect) {
+      const w = maxX - minX, h = maxY - minY;
+      if (w / h < opts.aspect) { const add = (h * opts.aspect - w) / 2; minX -= add; maxX += add; }
+      else { const add = (w / opts.aspect - h) / 2; minY -= add; maxY += add; }
+    }
+    const full = { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
+    // Zoom in around a spot on the lot (opts.focus, in feet)
+    const zoom = Math.max(1, Math.min(6, opts.zoom || 1));
+    let vb = full;
+    if (zoom > 1) {
+      const w = full.w / zoom, h = full.h / zoom;
+      let [cx, cy] = opts.focus ? cam.P(opts.focus[0], opts.focus[1], 0) : [full.x + full.w / 2, full.y + full.h / 2];
+      cx = Math.min(full.x + full.w - w / 2, Math.max(full.x + w / 2, cx));
+      cy = Math.min(full.y + full.h - h / 2, Math.max(full.y + h / 2, cy));
+      vb = { x: cx - w / 2, y: cy - h / 2, w, h };
+    }
 
-    let s = `<rect x="${r2(minX)}" y="${r2(minY)}" width="${r2(vb.w)}" height="${r2(vb.h)}" fill="#E3ECDD"/>`;
+    let s = `<rect x="${r2(full.x - 40)}" y="${r2(full.y - 40)}" width="${r2(full.w + 80)}" height="${r2(full.h + 80)}" fill="#E3ECDD"/>`;
     // ground
     for (const g of map.ground || []) {
       if (g.kind === "circle") {
@@ -490,11 +506,12 @@
     }
     // compass
     const n0 = cam.P(0, 0, 0), n1 = cam.P(0, -10, 0), ang = (Math.atan2(n1[0] - n0[0], -(n1[1] - n0[1])) * 180) / Math.PI;
-    s += `<g transform="translate(${r2(maxX - 6)} ${r2(minY + 6)}) rotate(${r2(ang)})"><circle r="3.6" fill="#FFFFFF" stroke="${INK}" stroke-width="0.3"/><path d="M0 -2.6 L1.3 1.6 L0 0.8 L-1.3 1.6 Z" fill="${INK}"/></g><text x="${r2(maxX - 6)}" y="${r2(minY + 12.6)}" font-size="2.6" font-weight="800" text-anchor="middle" fill="${INK}" style="font-family:var(--font-body)">N</text>`;
+    const k = 1 / zoom, cxp = vb.x + vb.w - 6 * k, cyp = vb.y + 6 * k;
+    s += `<g transform="translate(${r2(cxp)} ${r2(cyp)}) scale(${r2(k)})"><g transform="rotate(${r2(ang)})"><circle r="3.6" fill="#FFFFFF" stroke="${INK}" stroke-width="0.3"/><path d="M0 -2.6 L1.3 1.6 L0 0.8 L-1.3 1.6 Z" fill="${INK}"/></g><text y="6.6" font-size="2.6" font-weight="800" text-anchor="middle" fill="${INK}" style="font-family:var(--font-body)">N</text></g>`;
 
-    const svg = `<svg viewBox="${r2(minX)} ${r2(minY)} ${r2(vb.w)} ${r2(vb.h)}" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false" class="map-svg">${s}</svg>`;
+    const svg = `<svg viewBox="${r2(vb.x)} ${r2(vb.y)} ${r2(vb.w)} ${r2(vb.h)}" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false" class="map-svg">${s}</svg>`;
     return {
-      svg, vb, cam,
+      svg, vb, full, cam, zoom,
       toPct(x, y, z) { const p = cam.P(x, y, z || 0); return [((p[0] - vb.x) / vb.w) * 100, ((p[1] - vb.y) / vb.h) * 100]; },
       fromPct(px, py, z) { return cam.unproject(vb.x + (px / 100) * vb.w, vb.y + (py / 100) * vb.h, z || 0); }
     };
