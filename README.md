@@ -1,0 +1,49 @@
+# Tea House
+
+A home-maintenance tracker that runs entirely on your own GitHub account. No AI, no
+servers to pay for.
+
+- **The app** is this repo, a plain web page hosted free by GitHub Pages.
+- **Your data** (tasks, history, settings) is one file, `data/house.json`, in your
+  *private* repo. The app reads and writes it with a GitHub key you paste in once per device.
+- **Reminders** come from a small GitHub robot in that private repo. It checks every hour
+  and sends a phone notification at the time you pick in the app.
+
+## Changing things
+
+Almost everything is editable inside the app:
+
+| What | Where |
+| --- | --- |
+| Add, rename, delete tasks; how often; priority; icon (or any emoji); notes; history | Tap a task |
+| Show several tasks on one card (like the 3 air purifiers) | Task → *Name, category, icon & more* → group name |
+| Add, rename, recolor, reshape, reorder, delete categories | Details → *Edit*, or Settings → Categories |
+| Where each category's label sits on the house | Home → *Move labels* (drag them) |
+| Use a photo of your own house instead of the drawing | Settings → House picture |
+| Reminder day, time, how far ahead, low-priority on/off | Settings → Reminders |
+| When tasks turn amber ("due soon") | Settings → When "due soon" starts |
+| Anything at all, as text | Settings → Backup → *Edit the raw data* |
+
+You can also edit `data/house.json` directly on GitHub; the app picks up the change next time it opens.
+
+### Changing the code
+
+| File | What's in it |
+| --- | --- |
+| `config.js` | Names of your private repo and files. Change this if you rename the repo. |
+| `css/styles.css` | All colors, fonts and spacing. The color list is at the top. |
+| `js/core.js` | The rules: when something is due, how two devices' changes combine, the reminder text. The reminder bot uses this same file. |
+| `js/icons.js` | The task pictures that get dirtier over time. Add one to `living` and `LABELS`. |
+| `js/art.js` | The cottage drawing and the year wheel. |
+| `js/app.js` | Home screen and every add/edit/delete action. |
+| `js/screens.js` | Details, task, category and log screens. |
+| `js/settings.js` | The Settings screen. |
+| `js/store.js` | Saving on the device and syncing with GitHub. |
+| `js/push.js`, `sw.js` | Notifications and offline support. |
+
+After changing files, bump `VERSION` at the top of `sw.js` so phones load the new copy.
+
+## Hosting
+
+Settings → Pages → *Deploy from a branch* → `main` / `(root)`. The app is then at
+`https://<your-username>.github.io/tea-house-app/`.
